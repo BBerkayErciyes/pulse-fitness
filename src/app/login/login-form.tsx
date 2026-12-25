@@ -8,9 +8,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export function LoginForm({ next, linkInvalid = false }: { next: string; linkInvalid?: boolean }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(
     linkInvalid ? "Doğrulama bağlantısı geçersiz ya da süresi dolmuş. Giriş yapmayı dene." : null,
@@ -41,7 +43,7 @@ export function LoginForm({ next, linkInvalid = false }: { next: string; linkInv
         <CardDescription>Hesabına giriş yap.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form method="post" onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">E-posta</Label>
             <Input id="email" name="email" type="email" autoComplete="email" inputMode="email" required />
@@ -71,7 +73,7 @@ export function LoginForm({ next, linkInvalid = false }: { next: string; linkInv
             </p>
           )}
 
-          <Button type="submit" size="lg" className="w-full" disabled={pending}>
+          <Button type="submit" size="lg" className="w-full" disabled={pending || !hydrated}>
             {pending ? "Lütfen bekle…" : "Giriş yap"}
           </Button>
         </form>

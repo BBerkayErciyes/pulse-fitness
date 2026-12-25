@@ -14,9 +14,9 @@ export function connectLocal(options = {}) {
   return postgres(url, { max: 4, onnotice() {}, ...options });
 }
 
-/** Current legal documents, read from the source so this never drifts from the app. */
+/** Current legal documents, read from the source so this never drifts from the app. Run from the repository root. */
 export const LEGAL_DOCUMENTS = [
-  ...readFileSync(new URL("../../src/lib/legal/documents.ts", import.meta.url), "utf8").matchAll(
+  ...readFileSync("src/lib/legal/documents.ts", "utf8").matchAll(
     /id: "([^"]+)",[\s\S]*?version: "([^"]+)"/g,
   ),
 ].map(([, id, version]) => ({ id, version }));

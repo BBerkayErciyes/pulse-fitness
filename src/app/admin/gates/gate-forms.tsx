@@ -15,12 +15,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useHydrated } from "@/lib/use-hydrated";
 import { createGateDevice, revokeGateDevice } from "../actions";
 
 export function NewGateForm() {
   const [name, setName] = useState("");
   const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hydrated = useHydrated();
   const [pending, startTransition] = useTransition();
 
   function onSubmit(event: FormEvent) {
@@ -35,7 +37,7 @@ export function NewGateForm() {
 
   return (
     <div className="space-y-3">
-      <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <form method="post" onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="flex-1 space-y-2">
           <Label htmlFor="gate-name">Yeni turnike adı</Label>
           <Input
@@ -48,7 +50,7 @@ export function NewGateForm() {
             className="h-10"
           />
         </div>
-        <Button type="submit" className="h-10" disabled={pending}>
+        <Button type="submit" className="h-10" disabled={pending || !hydrated}>
           <Plus /> Anahtar oluştur
         </Button>
       </form>

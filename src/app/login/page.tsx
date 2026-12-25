@@ -28,7 +28,8 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <AuthShell subtitle="Üye paneline giriş yap, QR kodunla salona gir.">
       {/* searchParams is request data, so it resolves behind a boundary. */}
-      <Suspense fallback={<LoginForm next="/dashboard" />}>
+      {/* The fallback takes no input: it is replaced, and typed text would be lost. */}
+      <Suspense fallback={<fieldset disabled><LoginForm next="/dashboard" /></fieldset>}>
         <LoginFormWithRedirect searchParams={searchParams} />
       </Suspense>
     </AuthShell>

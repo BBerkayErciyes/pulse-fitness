@@ -8,8 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export function ForgotPasswordForm({ linkInvalid = false }: { linkInvalid?: boolean }) {
+  const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
@@ -73,7 +75,7 @@ export function ForgotPasswordForm({ linkInvalid = false }: { linkInvalid?: bool
         <CardDescription>Hesabına kayıtlı e-posta adresini gir.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form method="post" onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">E-posta</Label>
             <Input id="email" name="email" type="email" autoComplete="email" inputMode="email" required />
@@ -83,7 +85,7 @@ export function ForgotPasswordForm({ linkInvalid = false }: { linkInvalid?: bool
               {error}
             </p>
           )}
-          <Button type="submit" size="lg" className="h-11 w-full" disabled={pending}>
+          <Button type="submit" size="lg" className="h-11 w-full" disabled={pending || !hydrated}>
             {pending ? "Gönderiliyor…" : "Sıfırlama bağlantısı gönder"}
           </Button>
         </form>

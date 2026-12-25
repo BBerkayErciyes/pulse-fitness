@@ -8,11 +8,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const MIN_LENGTH = 8;
 
 export function ResetPasswordForm() {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionMissing, setSessionMissing] = useState(false);
@@ -75,7 +77,7 @@ export function ResetPasswordForm() {
         <CardDescription>En az {MIN_LENGTH} karakter kullan.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form method="post" onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="password">Yeni şifre</Label>
             <Input id="password" name="password" type="password" autoComplete="new-password" minLength={MIN_LENGTH} required />
@@ -89,7 +91,7 @@ export function ResetPasswordForm() {
               {error}
             </p>
           )}
-          <Button type="submit" size="lg" className="h-11 w-full" disabled={pending}>
+          <Button type="submit" size="lg" className="h-11 w-full" disabled={pending || !hydrated}>
             {pending ? "Kaydediliyor…" : "Şifreyi güncelle"}
           </Button>
         </form>

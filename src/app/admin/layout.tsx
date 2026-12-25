@@ -41,7 +41,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           </div>
         </div>
         <div className="mx-auto max-w-7xl px-4">
-          <Suspense fallback={<AdminNav />}>
+          <Suspense fallback={<div className="h-8" />}>
             <NavForRole />
           </Suspense>
         </div>

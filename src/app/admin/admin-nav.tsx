@@ -14,7 +14,7 @@ const ADMIN_LINKS = [
   { href: "/admin/events", label: "Ödeme Olayları", icon: TriangleAlert },
 ] as const;
 
-export function AdminNav({ isAdmin = false }: { isAdmin?: boolean }) {
+export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
 
   return (
