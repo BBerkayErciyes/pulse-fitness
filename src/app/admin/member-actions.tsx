@@ -13,8 +13,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import type { SubscriptionStatus } from "@/db/schema";
+import { Input } from "@/components/ui/input";
 import type { PanelRole } from "@/lib/admin/auth";
+import { FREEZE_MAX_DAYS_PER_YEAR } from "@/lib/subscriptions/freeze-rules";
+import type { DisplayStatus } from "@/lib/subscriptions/labels";
 import { cn } from "@/lib/utils";
 import {
   cancelMemberSubscription,
@@ -27,12 +29,6 @@ import {
 } from "./actions";
 
 const MANUAL_NOTE_MAX_LENGTH = 200;
-const FREEZE_OPTIONS: { value: number | null; label: string }[] = [
-  { value: 7, label: "1 hafta" },
-  { value: 14, label: "2 hafta" },
-  { value: 30, label: "30 gün" },
-  { value: null, label: "Süresiz (elle kaldırılana kadar)" },
-];
 const CANCEL_MODES: { value: CancelMode; title: string; description: string }[] = [
   {
     value: "period_end",
@@ -47,7 +43,9 @@ export interface MemberActionsProps {
   userId: string;
   memberName: string;
   subscriptionId: string | null;
-  status: SubscriptionStatus | null;
+  status: DisplayStatus | null;
+  /** Decided on the server with the same rules as the gate. */
+  canEnter: boolean;
   cancelAtPeriodEnd: boolean;
 }
 
@@ -65,10 +63,9 @@ function useRowAction() {
 }
 
 export function MemberActions(props: MemberActionsProps) {
-  const { viewerRole, userId, memberName, subscriptionId, status, cancelAtPeriodEnd } = props;
+  const { viewerRole, userId, memberName, subscriptionId, status, canEnter, cancelAtPeriodEnd } = props;
   const row = useRowAction();
   const isAdmin = viewerRole === "admin";
-  const canEnter = status === "active" || status === "past_due";
   const live = subscriptionId !== null && status !== null && status !== "canceled";
 
   return (
@@ -78,7 +75,7 @@ export function MemberActions(props: MemberActionsProps) {
         {isAdmin && live && status === "active" && !cancelAtPeriodEnd && (
           <FreezeDialog subscriptionId={subscriptionId} memberName={memberName} row={row} />
         )}
-        {isAdmin && live && status === "paused" && (
+        {isAdmin && live && (status === "frozen" || status === "paused") && (
           <Button
             variant="ghost"
             size="sm"
@@ -222,7 +219,7 @@ function BypassDialog({ userId, memberName, row }: { userId: string; memberName:
 }
 
 function FreezeDialog({ subscriptionId, memberName, row }: { subscriptionId: string; memberName: string; row: Row }) {
-  const [days, setDays] = useState<number | null>(14);
+  const [days, setDays] = useState(14);
   return (
     <ActionDialog
       trigger={
@@ -233,8 +230,8 @@ function FreezeDialog({ subscriptionId, memberName, row }: { subscriptionId: str
       title="Üyeliği dondur"
       description={
         <>
-          <span className="font-medium text-foreground">{memberName}</span> dondurma süresince ücretlendirilmez ve QR ile
-          giriş yapamaz. Süre bitince üyelik kendiliğinden devam eder.
+          <span className="font-medium text-foreground">{memberName}</span> dondurma süresince salona giremez; yenilenme
+          tarihi aynı süre kadar ileri alınır. Üye başına sınır 365 günde {FREEZE_MAX_DAYS_PER_YEAR} gündür.
         </>
       }
       confirmLabel="Dondur"
@@ -242,12 +239,21 @@ function FreezeDialog({ subscriptionId, memberName, row }: { subscriptionId: str
       onOpen={() => setDays(14)}
       onConfirm={(close) => row.run(() => freezeMemberSubscription(subscriptionId, days), close)}
     >
-      <OptionList
-        name={`freeze-${subscriptionId}`}
-        legend="Dondurma süresi"
-        disabled={row.pending}
-        options={FREEZE_OPTIONS.map((o) => ({ key: String(o.value), title: o.label, checked: days === o.value, onSelect: () => setDays(o.value) }))}
-      />
+      <div className="flex items-center gap-3">
+        <label htmlFor={`freeze-${subscriptionId}`} className="text-sm font-medium">
+          Süre (gün)
+        </label>
+        <Input
+          id={`freeze-${subscriptionId}`}
+          type="number"
+          min={1}
+          max={FREEZE_MAX_DAYS_PER_YEAR}
+          value={days}
+          onChange={(e) => setDays(e.target.valueAsNumber || 1)}
+          disabled={row.pending}
+          className="w-24"
+        />
+      </div>
     </ActionDialog>
   );
 }

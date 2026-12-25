@@ -3,6 +3,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { accessLogs, subscriptions, users } from "@/db/schema";
 import { getStripe } from "@/lib/stripe";
+import { latestFreezeJoin, toFreezeWindow } from "./freeze-query";
 
 const INTERVAL_LABELS: Record<string, string> = { day: "gün", week: "hafta", month: "ay", year: "yıl" };
 
@@ -62,19 +63,25 @@ export async function getMemberDashboard(userId: string) {
     .where(eq(users.id, userId));
 
   // Prefer the live subscription; otherwise show the most recent ended one.
-  const [subscription] = await db
+  const freeze = latestFreezeJoin(db);
+  const [row] = await db
     .select({
       planId: subscriptions.planId,
       status: subscriptions.status,
       currentPeriodStart: subscriptions.currentPeriodStart,
       currentPeriodEnd: subscriptions.currentPeriodEnd,
       cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd,
+      pastDueSince: subscriptions.pastDueSince,
       pauseResumesAt: subscriptions.pauseResumesAt,
+      frozenFrom: freeze.frozenFrom,
+      frozenUntil: freeze.frozenUntil,
     })
     .from(subscriptions)
+    .leftJoin(freeze, eq(freeze.subscriptionId, subscriptions.id))
     .where(eq(subscriptions.userId, userId))
     .orderBy(sql`${subscriptions.status} = 'canceled'`, desc(subscriptions.createdAt))
     .limit(1);
+  const subscription = row ? { ...row, freeze: toFreezeWindow(row) } : null;
 
   const recentVisits = await db
     .select({ id: accessLogs.id, createdAt: accessLogs.createdAt, granted: accessLogs.granted, reason: accessLogs.reason })
@@ -83,7 +90,7 @@ export async function getMemberDashboard(userId: string) {
     .orderBy(desc(accessLogs.createdAt))
     .limit(5);
 
-  return { profile: profile ?? null, subscription: subscription ?? null, recentVisits };
+  return { profile: profile ?? null, subscription, recentVisits };
 }
 
 export type MemberDashboard = Awaited<ReturnType<typeof getMemberDashboard>>;

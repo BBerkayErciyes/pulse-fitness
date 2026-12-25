@@ -1,34 +1,42 @@
 import { and, eq, ne } from "drizzle-orm";
-import { getDb } from "@/db";
-import { subscriptions, users, type SubscriptionStatus } from "@/db/schema";
-import { hasAccess } from "@/lib/subscriptions/state-machine";
+import { getDb, type DbOrTx } from "@/db";
+import { subscriptions, users } from "@/db/schema";
+import { latestFreezeJoin, toFreezeWindow } from "@/lib/subscriptions/freeze-query";
+import { evaluateAccess, type AccessDenial } from "./rules";
 
 export type AccessEligibility =
-  | { eligible: true; userId: string; firstName: string; fullName: string; status: SubscriptionStatus }
-  | { eligible: false; reason: "user_not_found" | "no_subscription" | `subscription_${SubscriptionStatus}` };
+  | { eligible: true; userId: string; firstName: string; fullName: string }
+  | { eligible: false; reason: "user_not_found" | AccessDenial };
 
-/**
- * Reads the user's live (non-canceled) subscription straight from the database
- * and applies hasAccess(): only `active` and `past_due` may enter.
- */
-export async function checkAccessEligibility(userId: string): Promise<AccessEligibility> {
-  const [row] = await getDb()
+/** Reads the member's live subscription from the database and applies the entry rules. */
+export async function checkAccessEligibility(
+  userId: string,
+  db: DbOrTx = getDb(),
+  now = new Date(),
+): Promise<AccessEligibility> {
+  const freeze = latestFreezeJoin(db);
+  const [row] = await db
     .select({
       firstName: users.firstName,
       lastName: users.lastName,
-      status: subscriptions.status,
+      subscription: {
+        status: subscriptions.status,
+        currentPeriodEnd: subscriptions.currentPeriodEnd,
+        cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd,
+        pastDueSince: subscriptions.pastDueSince,
+      },
+      frozenFrom: freeze.frozenFrom,
+      frozenUntil: freeze.frozenUntil,
     })
     .from(users)
-    .leftJoin(
-      subscriptions,
-      and(eq(subscriptions.userId, users.id), ne(subscriptions.status, "canceled")),
-    )
+    .leftJoin(subscriptions, and(eq(subscriptions.userId, users.id), ne(subscriptions.status, "canceled")))
+    .leftJoin(freeze, eq(freeze.subscriptionId, subscriptions.id))
     .where(eq(users.id, userId));
 
   if (!row) return { eligible: false, reason: "user_not_found" };
-  if (!row.status) return { eligible: false, reason: "no_subscription" };
-  if (!hasAccess(row.status)) return { eligible: false, reason: `subscription_${row.status}` };
+  const verdict = evaluateAccess(row.subscription && { ...row.subscription, freeze: toFreezeWindow(row) }, now);
+  if (!verdict.allowed) return { eligible: false, reason: verdict.reason };
 
   const fullName = `${row.firstName} ${row.lastName}`.trim();
-  return { eligible: true, userId, firstName: row.firstName, fullName, status: row.status };
+  return { eligible: true, userId, firstName: row.firstName, fullName };
 }

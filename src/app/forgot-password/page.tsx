@@ -13,7 +13,8 @@ async function FormWithLinkError({ searchParams }: Pick<PageProps<"/forgot-passw
 export default function ForgotPasswordPage({ searchParams }: PageProps<"/forgot-password">) {
   return (
     <AuthShell subtitle="Şifreni mi unuttun? Sana bir sıfırlama bağlantısı gönderelim.">
-      <Suspense fallback={<ForgotPasswordForm />}>
+      {/* The fallback takes no input: it is replaced, and typed text would be lost. */}
+      <Suspense fallback={<fieldset disabled><ForgotPasswordForm /></fieldset>}>
         <FormWithLinkError searchParams={searchParams} />
       </Suspense>
     </AuthShell>

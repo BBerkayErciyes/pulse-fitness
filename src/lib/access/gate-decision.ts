@@ -1,6 +1,9 @@
+import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
+import { lockEntry } from "@/db/locks";
 import { accessLogs } from "@/db/schema";
 import { checkAccessEligibility } from "./eligibility";
+import { REENTRY_BLOCK_SECONDS, type AccessDenial } from "./rules";
 import { verifyAccessToken } from "./token";
 
 export const MAX_TOKEN_LENGTH = 2048;
@@ -10,9 +13,9 @@ export type DenyReason =
   | "token_expired"
   | "invalid_token"
   | "token_already_used"
+  | "recent_entry"
   | "user_not_found"
-  | "no_subscription"
-  | `subscription_${string}`;
+  | AccessDenial;
 
 export type GateDecision =
   | { granted: true; userId: string; firstName: string; fullName: string }
@@ -23,56 +26,61 @@ export type GateDecision =
  * granted or not, is written to access_logs before returning.
  *
  *  1. Verify the QR JWT (signature, issuer/audience, 30 s expiry).
- *  2. Re-check the member's subscription in the database at this instant.
- *     Only active and past_due (grace) may enter. A frozen membership
- *     (Stripe pause_collection, synced as status "paused") is refused with
- *     "subscription_paused", even if its QR was issued before the freeze.
- *  3. Grant at most once per token: the partial unique index on
- *     access_logs(token_id) WHERE granted rejects a second grant, so a
- *     screenshot of the QR cannot let a second person in within the TTL.
+ *  2. Re-check the member's subscription in the database at this instant (see
+ *     rules.ts), so a QR issued just before a cancellation does not open.
+ *  3. Grant at most once per token. The partial unique index on
+ *     access_logs(token_id) WHERE granted backs this up in the database.
+ *  4. Refuse a second entry of the same member within REENTRY_BLOCK_SECONDS:
+ *     without it, a member could pass fresh codes to friends one by one.
+ *
+ * Steps 2-4 run under a per-member lock, so two codes scanned at two gates in
+ * the same instant cannot both pass step 4.
  */
 export async function decideGateEntry(token: string, gateId: string | null): Promise<GateDecision> {
-  const db = getDb();
-
   const verified = await verifyAccessToken(token);
   if (!verified.ok) {
-    await db.insert(accessLogs).values({ gateId, granted: false, reason: verified.reason });
+    await getDb().insert(accessLogs).values({ gateId, granted: false, reason: verified.reason });
     return { granted: false, reason: verified.reason };
   }
+  const { userId, tokenId } = verified;
 
-  const eligibility = await checkAccessEligibility(verified.userId);
-  if (!eligibility.eligible) {
-    await db.insert(accessLogs).values({
-      userId: eligibility.reason === "user_not_found" ? null : verified.userId,
-      tokenId: verified.tokenId,
-      gateId,
-      granted: false,
-      reason: eligibility.reason,
-    });
-    return { granted: false, reason: eligibility.reason };
-  }
+  return getDb().transaction(async (tx): Promise<GateDecision> => {
+    await lockEntry(tx, userId);
 
-  const [granted] = await db
-    .insert(accessLogs)
-    .values({ userId: verified.userId, tokenId: verified.tokenId, gateId, granted: true })
-    .onConflictDoNothing()
-    .returning({ id: accessLogs.id });
+    const refuse = async (reason: DenyReason): Promise<GateDecision> => {
+      await tx
+        .insert(accessLogs)
+        .values({ userId: reason === "user_not_found" ? null : userId, tokenId, gateId, granted: false, reason });
+      return { granted: false, reason };
+    };
 
-  if (!granted) {
-    await db.insert(accessLogs).values({
-      userId: verified.userId,
-      tokenId: verified.tokenId,
-      gateId,
-      granted: false,
-      reason: "token_already_used",
-    });
-    return { granted: false, reason: "token_already_used" };
-  }
+    const eligibility = await checkAccessEligibility(userId, tx);
+    if (!eligibility.eligible) return refuse(eligibility.reason);
 
-  return {
-    granted: true,
-    userId: verified.userId,
-    firstName: eligibility.firstName,
-    fullName: eligibility.fullName,
-  };
+    const [used] = await tx
+      .select({ id: accessLogs.id })
+      .from(accessLogs)
+      .where(and(eq(accessLogs.tokenId, tokenId), eq(accessLogs.granted, true)))
+      .limit(1);
+    if (used) return refuse("token_already_used");
+
+    // Manual entries have no token and do not count: they are the front desk's
+    // way to override this very rule.
+    const [recent] = await tx
+      .select({ id: accessLogs.id })
+      .from(accessLogs)
+      .where(
+        and(
+          eq(accessLogs.userId, userId),
+          eq(accessLogs.granted, true),
+          isNotNull(accessLogs.tokenId),
+          gt(accessLogs.createdAt, sql`now() - make_interval(secs => ${REENTRY_BLOCK_SECONDS})`),
+        ),
+      )
+      .limit(1);
+    if (recent) return refuse("recent_entry");
+
+    await tx.insert(accessLogs).values({ userId, tokenId, gateId, granted: true });
+    return { granted: true, userId, firstName: eligibility.firstName, fullName: eligibility.fullName };
+  });
 }

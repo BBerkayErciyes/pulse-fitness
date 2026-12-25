@@ -6,12 +6,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { subscriptionStatus } from "@/db/schema";
 import { requireStaff } from "@/lib/admin/auth";
 import { listMembers, MEMBERS_PAGE_SIZE, parsePage, parseStatusFilter } from "@/lib/admin/queries";
-import { STATUS_LABELS } from "@/lib/subscriptions/labels";
+import { DISPLAY_STATUSES, STATUS_LABELS } from "@/lib/subscriptions/labels";
 import { cn } from "@/lib/utils";
 import { AnalyticsSection } from "./analytics-section";
+import { ExportLink } from "./export-link";
 import { firstParam } from "./format";
 import { MembersTable } from "./members-table";
 import { OverviewStats } from "./overview-stats";
@@ -82,7 +82,7 @@ async function Members({ searchParams }: Pick<PageProps<"/admin">, "searchParams
           className="h-9 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
         >
           <option value="">Tüm durumlar</option>
-          {subscriptionStatus.enumValues.map((s) => (
+          {DISPLAY_STATUSES.map((s) => (
             <option key={s} value={s}>
               {STATUS_LABELS[s]}
             </option>
@@ -99,9 +99,12 @@ async function Members({ searchParams }: Pick<PageProps<"/admin">, "searchParams
         )}
       </form>
 
-      <p className="text-sm text-muted-foreground tabular-nums">
-        {total} üye{filtered && " filtreyle eşleşti"}
-      </p>
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {total} kayıt{filtered && " filtreyle eşleşti"}
+        </p>
+        {viewer.role === "admin" && <ExportLink path="/admin/export/members" params={{ q: query, status }} />}
+      </div>
 
       <MembersTable rows={rows} viewerRole={viewer.role} />
 

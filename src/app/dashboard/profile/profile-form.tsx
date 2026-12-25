@@ -57,7 +57,7 @@ export function ProfileForm({
       <div className="space-y-2">
         <Label htmlFor="email">E-posta</Label>
         <Input id="email" value={email ?? ""} disabled readOnly className="h-10" />
-        <p className="text-xs text-muted-foreground">E-posta adresin giriş bilgin olduğu için buradan değiştirilemez.</p>
+        <p className="text-xs text-muted-foreground">E-posta adresini aşağıdaki güvenlik bölümünden değiştirebilirsin.</p>
       </div>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">

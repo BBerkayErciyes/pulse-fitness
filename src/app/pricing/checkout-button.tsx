@@ -9,6 +9,7 @@ import type { PlanKey } from "@/lib/billing/plans";
 
 const ERRORS: Record<string, string> = {
   already_subscribed: "Zaten aktif bir üyeliğin var.",
+  rate_limited: "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.",
   billing_not_configured: "Ödeme sistemi şu an kullanılamıyor.",
 };
 
@@ -41,7 +42,7 @@ export function CheckoutButton({
       const body = await res.json().catch(() => ({}));
       if (body.error === "consents_required") {
         // The distance sales contract must be accepted before paying.
-        router.push("/dashboard/consents");
+        router.push("/dashboard/consents?next=/pricing");
         return;
       }
       if (!res.ok || typeof body.url !== "string") {

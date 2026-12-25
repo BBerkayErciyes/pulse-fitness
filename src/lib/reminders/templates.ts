@@ -51,7 +51,7 @@ function copyFor(kind: ReminderKind, ctx: ReminderContext): Copy {
         heading: "Ödemen alınamadı",
         body: [
           `${ctx.planName} üyeliğinin son ödemesini kartından tahsil edemedik.`,
-          "Salona girişin şimdilik açık; kesinti yaşamamak için birkaç gün içinde üye panelinden ödeme yöntemini güncelle.",
+          "Salona girişin ilk başarısız ödemeden sonra 7 gün açık kalır; kesinti yaşamamak için üye panelinden ödeme yöntemini güncelle.",
         ],
         cta: "Ödeme yöntemini güncelle",
       };

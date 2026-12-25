@@ -2,20 +2,33 @@ import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { authUsers as authUsersTable } from "drizzle-orm/supabase";
 import { getDb } from "@/db";
-import { accessLogs, subscriptions, subscriptionStatus, users, type SubscriptionStatus } from "@/db/schema";
+import {
+  accessLogs,
+  gateDevices,
+  subscriptionFreezes,
+  subscriptions,
+  userConsents,
+  users,
+  webhookEvents,
+} from "@/db/schema";
+import { latestFreezeJoin } from "@/lib/subscriptions/freeze-query";
+import { DISPLAY_STATUSES, type DisplayStatus } from "@/lib/subscriptions/labels";
 
 // Every query here goes through Drizzle as the postgres owner (bypassing RLS),
 // so callers must have passed requireStaff() (or requireAdmin()) first.
 
 export const MEMBERS_PAGE_SIZE = 25;
 export const ACCESS_LOGS_PAGE_SIZE = 50;
+/** Row limit of one CSV export. */
+export const EXPORT_MAX_ROWS = 10_000;
+const MAX_PAGE = 100_000;
 
-export type MemberStatusFilter = SubscriptionStatus | "none";
+export type MemberStatusFilter = DisplayStatus | "none";
 export type AccessResultFilter = "granted" | "denied";
 
 export function parseStatusFilter(value: unknown): MemberStatusFilter | null {
   if (value === "none") return "none";
-  return subscriptionStatus.enumValues.find((s) => s === value) ?? null;
+  return DISPLAY_STATUSES.find((s) => s === value) ?? null;
 }
 
 export function parseResultFilter(value: unknown): AccessResultFilter | null {
@@ -24,7 +37,8 @@ export function parseResultFilter(value: unknown): AccessResultFilter | null {
 
 export function parsePage(value: unknown): number {
   const page = Number(value);
-  return Number.isInteger(page) && page > 1 ? page : 1;
+  // Bounded: a huge OFFSET would be an error in Postgres.
+  return Number.isInteger(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1;
 }
 
 // public.users and auth.users share a name, so joining both needs an alias.
@@ -40,17 +54,28 @@ const startOfToday = sql`(date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul'
 // One row per user: the live subscription if any, otherwise the most recent
 // ended one — the same rule the member dashboard uses.
 function currentSubscriptions() {
+  const freeze = latestFreezeJoin(getDb());
+  // The app's clock, because the app also sets frozen_from. With the database's
+  // now(), a small clock difference shows a fresh freeze as not started.
+  const now = sql`${new Date().toISOString()}::timestamptz`;
   return getDb()
     .selectDistinctOn([subscriptions.userId], {
       id: subscriptions.id,
       userId: subscriptions.userId,
       status: subscriptions.status,
+      displayStatus: sql<DisplayStatus>`CASE
+        WHEN ${subscriptions.status} = 'active' AND ${freeze.frozenFrom} <= ${now} AND ${now} < ${freeze.frozenUntil} THEN 'frozen'
+        ELSE ${subscriptions.status}::text END`.as("display_status"),
+      frozenFrom: freeze.frozenFrom,
+      frozenUntil: freeze.frozenUntil,
+      pastDueSince: subscriptions.pastDueSince,
       planId: subscriptions.planId,
       currentPeriodEnd: subscriptions.currentPeriodEnd,
       cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd,
       pauseResumesAt: subscriptions.pauseResumesAt,
     })
     .from(subscriptions)
+    .leftJoin(freeze, eq(freeze.subscriptionId, subscriptions.id))
     .orderBy(subscriptions.userId, sql`${subscriptions.status} = 'canceled'`, desc(subscriptions.createdAt))
     .as("current_sub");
 }
@@ -60,7 +85,7 @@ export async function getAdminOverview() {
   const current = currentSubscriptions();
 
   const [byStatus, [members], [today]] = await Promise.all([
-    db.select({ status: current.status, total: count() }).from(current).groupBy(current.status),
+    db.select({ status: current.displayStatus, total: count() }).from(current).groupBy(current.displayStatus),
     db.select({ total: count() }).from(users).where(eq(users.role, "member")),
     db
       .select({
@@ -71,8 +96,8 @@ export async function getAdminOverview() {
       .where(sql`${accessLogs.createdAt} >= ${startOfToday}`),
   ]);
 
-  const statusCounts = Object.fromEntries(subscriptionStatus.enumValues.map((s) => [s, 0])) as Record<
-    SubscriptionStatus,
+  const statusCounts = Object.fromEntries(DISPLAY_STATUSES.map((s) => [s, 0])) as Record<
+    DisplayStatus,
     number
   >;
   for (const row of byStatus) statusCounts[row.status] = row.total;
@@ -88,16 +113,22 @@ export async function getAdminOverview() {
 export async function listMembers({
   query,
   status,
-  page,
+  page = 1,
+  pageSize = MEMBERS_PAGE_SIZE,
+  id,
 }: {
-  query: string | null;
-  status: MemberStatusFilter | null;
-  page: number;
+  query?: string | null;
+  status?: MemberStatusFilter | null;
+  page?: number;
+  pageSize?: number;
+  /** Only this member. */
+  id?: string;
 }) {
   const db = getDb();
   const current = currentSubscriptions();
 
   const filters: (SQL | undefined)[] = [];
+  if (id) filters.push(eq(users.id, id));
   if (query) {
     const pattern = `%${escapeLike(query)}%`;
     filters.push(
@@ -111,7 +142,7 @@ export async function listMembers({
     );
   }
   if (status === "none") filters.push(isNull(current.status));
-  else if (status) filters.push(eq(current.status, status));
+  else if (status) filters.push(eq(current.displayStatus, status));
   const where = and(...filters);
 
   const base = db
@@ -125,6 +156,10 @@ export async function listMembers({
       joinedAt: users.createdAt,
       subscriptionId: current.id,
       status: current.status,
+      displayStatus: current.displayStatus,
+      frozenFrom: current.frozenFrom,
+      frozenUntil: current.frozenUntil,
+      pastDueSince: current.pastDueSince,
       planId: current.planId,
       currentPeriodEnd: current.currentPeriodEnd,
       cancelAtPeriodEnd: current.cancelAtPeriodEnd,
@@ -142,9 +177,9 @@ export async function listMembers({
   const [rows, [total]] = await Promise.all([
     base
       .where(where)
-      .orderBy(desc(users.createdAt))
-      .limit(MEMBERS_PAGE_SIZE)
-      .offset((page - 1) * MEMBERS_PAGE_SIZE),
+      .orderBy(desc(users.createdAt), users.id)
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
     db
       .select({ total: count() })
       .from(users)
@@ -159,11 +194,13 @@ export async function listMembers({
 export async function listAccessLogs({
   result,
   userId,
-  page,
+  page = 1,
+  pageSize = ACCESS_LOGS_PAGE_SIZE,
 }: {
   result: AccessResultFilter | null;
   userId: string | null;
-  page: number;
+  page?: number;
+  pageSize?: number;
 }) {
   const db = getDb();
   const where = and(
@@ -193,8 +230,8 @@ export async function listAccessLogs({
       .leftJoin(actors, eq(actors.id, accessLogs.actorId))
       .where(where)
       .orderBy(desc(accessLogs.createdAt))
-      .limit(ACCESS_LOGS_PAGE_SIZE)
-      .offset((page - 1) * ACCESS_LOGS_PAGE_SIZE),
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
     db.select({ total: count() }).from(accessLogs).where(where),
   ]);
 
@@ -208,6 +245,61 @@ export async function getMemberName(userId: string) {
     .from(users)
     .where(eq(users.id, userId));
   return row ? `${row.firstName} ${row.lastName}`.trim() || "İsimsiz üye" : null;
+}
+
+/** Everything on the member page besides the row itself. */
+export async function getMemberHistory(userId: string) {
+  const db = getDb();
+  const [subscriptionRows, freezeRows, consentRows] = await Promise.all([
+    db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)),
+    db
+      .select({
+        id: subscriptionFreezes.id,
+        frozenFrom: subscriptionFreezes.frozenFrom,
+        frozenUntil: subscriptionFreezes.frozenUntil,
+        requestedDays: subscriptionFreezes.requestedDays,
+        byAdmin: sql<boolean>`${subscriptionFreezes.createdBy} IS NOT NULL`,
+      })
+      .from(subscriptionFreezes)
+      .where(and(eq(subscriptionFreezes.userId, userId), eq(subscriptionFreezes.status, "applied")))
+      .orderBy(desc(subscriptionFreezes.frozenFrom)),
+    db
+      .select({ document: userConsents.document, version: userConsents.version, acceptedAt: userConsents.acceptedAt })
+      .from(userConsents)
+      .where(eq(userConsents.userId, userId))
+      .orderBy(desc(userConsents.acceptedAt)),
+  ]);
+  return { subscriptions: subscriptionRows, freezes: freezeRows, consents: consentRows };
+}
+
+/** Events that need a person: they failed for a reason a retry by Stripe cannot fix. */
+export async function listFailedEvents() {
+  return getDb()
+    .select({
+      id: webhookEvents.id,
+      eventId: webhookEvents.eventId,
+      type: webhookEvents.type,
+      error: webhookEvents.error,
+      attempts: webhookEvents.attempts,
+      createdAt: webhookEvents.createdAt,
+    })
+    .from(webhookEvents)
+    .where(eq(webhookEvents.status, "failed"))
+    .orderBy(desc(webhookEvents.createdAt))
+    .limit(100);
+}
+
+export async function listGateDevices() {
+  return getDb()
+    .select({
+      id: gateDevices.id,
+      name: gateDevices.name,
+      createdAt: gateDevices.createdAt,
+      lastSeenAt: gateDevices.lastSeenAt,
+      revokedAt: gateDevices.revokedAt,
+    })
+    .from(gateDevices)
+    .orderBy(sql`${gateDevices.revokedAt} IS NOT NULL`, desc(gateDevices.createdAt));
 }
 
 export type AdminMemberRow = Awaited<ReturnType<typeof listMembers>>["rows"][number];

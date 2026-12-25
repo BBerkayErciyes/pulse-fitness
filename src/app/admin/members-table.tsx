@@ -8,6 +8,7 @@ import type { AdminMemberRow } from "@/lib/admin/queries";
 import { getPlanInfo } from "@/lib/subscriptions/dashboard";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, fullName } from "./format";
+import { canEnterNow, requestTime } from "./can-enter";
 import { MemberActions } from "./member-actions";
 
 export async function MembersTable({ rows, viewerRole }: { rows: AdminMemberRow[]; viewerRole: PanelRole }) {
@@ -18,6 +19,8 @@ export async function MembersTable({ rows, viewerRole }: { rows: AdminMemberRow[
   // A handful of distinct prices at most; getPlanInfo is request-memoized.
   const planIds = [...new Set(rows.flatMap((r) => (r.planId ? [r.planId] : [])))];
   const plans = new Map(await Promise.all(planIds.map(async (id) => [id, (await getPlanInfo(id)).name] as const)));
+
+  const now = requestTime();
 
   return (
     <div className="relative -mx-4 overflow-x-auto px-4">
@@ -41,10 +44,12 @@ export async function MembersTable({ rows, viewerRole }: { rows: AdminMemberRow[
             <tr key={m.id} className="align-middle">
               <td className="py-3 pr-4">
                 <div className="flex items-center gap-2 font-medium">
-                  {fullName(m.firstName, m.lastName)}
-                  {m.role === "admin" && (
+                  <Link href={`/admin/members/${m.id}`} className="underline-offset-4 hover:underline">
+                    {fullName(m.firstName, m.lastName)}
+                  </Link>
+                  {m.role !== "member" && (
                     <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                      Admin
+                      {m.role === "admin" ? "Admin" : "Personel"}
                     </Badge>
                   )}
                 </div>
@@ -52,11 +57,14 @@ export async function MembersTable({ rows, viewerRole }: { rows: AdminMemberRow[
               </td>
               <td className="py-3 pr-4 tabular-nums text-muted-foreground">{m.phone ?? "—"}</td>
               <td className="py-3 pr-4">
-                {m.status ? (
+                {m.displayStatus ? (
                   <div className="space-y-1">
-                    <StatusBadge status={m.status} />
+                    <StatusBadge status={m.displayStatus} />
                     {m.cancelAtPeriodEnd && m.status !== "canceled" && (
                       <p className="text-xs text-muted-foreground">Dönem sonunda bitecek</p>
+                    )}
+                    {m.displayStatus === "frozen" && m.frozenUntil && (
+                      <p className="text-xs text-muted-foreground">{formatDate(m.frozenUntil)} tarihine kadar</p>
                     )}
                     {m.status === "paused" && (
                       <p className="text-xs text-muted-foreground">
@@ -85,7 +93,8 @@ export async function MembersTable({ rows, viewerRole }: { rows: AdminMemberRow[
                     userId={m.id}
                     memberName={fullName(m.firstName, m.lastName)}
                     subscriptionId={m.subscriptionId}
-                    status={m.status}
+                    status={m.displayStatus}
+                    canEnter={canEnterNow(m, now)}
                     cancelAtPeriodEnd={m.cancelAtPeriodEnd ?? false}
                   />
                   <Link

@@ -5,14 +5,8 @@ import { refresh } from "next/cache";
 import { getDb } from "@/db";
 import { subscriptions } from "@/db/schema";
 import { getPlanInfo } from "@/lib/subscriptions/dashboard";
-import {
-  daysFromNow,
-  freezeBlocker,
-  freezeInStripe,
-  isFreezeDays,
-  planAllowsSelfFreeze,
-  unfreezeInStripe,
-} from "@/lib/subscriptions/freeze";
+import { freezeSubscription, planAllowsSelfFreeze, unfreezeSubscription } from "@/lib/subscriptions/freeze";
+import { isFreezeDays } from "@/lib/subscriptions/freeze-rules";
 import type { ActionResult } from "@/lib/subscriptions/stripe-actions";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -24,43 +18,40 @@ async function ownLiveSubscription() {
   const userId = data?.claims.sub;
   if (!userId) return null;
   const [row] = await getDb()
-    .select({
-      stripeSubscriptionId: subscriptions.stripeSubscriptionId,
-      status: subscriptions.status,
-      cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd,
-      planId: subscriptions.planId,
-    })
+    .select({ id: subscriptions.id, userId: subscriptions.userId, planId: subscriptions.planId })
     .from(subscriptions)
     .where(and(eq(subscriptions.userId, userId), ne(subscriptions.status, "canceled")));
-  return row ? { ...row, userId } : null;
+  return row ?? null;
 }
 
-const NOT_ALLOWED: ActionResult = {
-  ok: false,
-  message: "Dondurma hakkı yıllık pakete özel. Yardım için salon görevlisine başvurabilirsin.",
-};
+async function selfFreezeRefusal(planId: string): Promise<ActionResult | null> {
+  const plan = await getPlanInfo(planId);
+  if (!plan.found) return { ok: false, message: "Paket bilgin şu an okunamadı. Biraz sonra tekrar dene." };
+  if (planAllowsSelfFreeze(plan)) return null;
+  return { ok: false, message: "Dondurma hakkı yıllık pakete özel. Yardım için salon görevlisine başvurabilirsin." };
+}
 
 export async function freezeMySubscription(days: number): Promise<ActionResult> {
   if (!isFreezeDays(days)) return { ok: false, message: "Geçersiz dondurma süresi." };
   const sub = await ownLiveSubscription();
   if (!sub) return { ok: false, message: "Aktif bir üyeliğin bulunmuyor." };
-  const blocker = freezeBlocker(sub);
-  if (blocker) return { ok: false, message: blocker };
-  if (!planAllowsSelfFreeze(await getPlanInfo(sub.planId))) return NOT_ALLOWED;
+  const refusal = await selfFreezeRefusal(sub.planId);
+  if (refusal) return refusal;
 
-  console.info(`[freeze] member ${sub.userId} freezes ${sub.stripeSubscriptionId} for ${days} days`);
-  const failure = await freezeInStripe(sub.stripeSubscriptionId, daysFromNow(days));
+  console.info(`[freeze] member ${sub.userId} freezes subscription ${sub.id} for ${days} days`);
+  const result = await freezeSubscription({ subscriptionId: sub.id, days, actorId: null });
   refresh();
-  return failure ?? { ok: true, message: `Üyeliğin ${days} gün donduruldu.` };
+  return result;
 }
 
 export async function unfreezeMySubscription(): Promise<ActionResult> {
   const sub = await ownLiveSubscription();
-  if (!sub || sub.status !== "paused") return { ok: false, message: "Dondurulmuş bir üyeliğin yok." };
-  if (!planAllowsSelfFreeze(await getPlanInfo(sub.planId))) return NOT_ALLOWED;
+  if (!sub) return { ok: false, message: "Aktif bir üyeliğin bulunmuyor." };
+  const refusal = await selfFreezeRefusal(sub.planId);
+  if (refusal) return refusal;
 
-  console.info(`[freeze] member ${sub.userId} unfreezes ${sub.stripeSubscriptionId}`);
-  const failure = await unfreezeInStripe(sub.stripeSubscriptionId);
+  console.info(`[freeze] member ${sub.userId} unfreezes subscription ${sub.id}`);
+  const result = await unfreezeSubscription(sub.id);
   refresh();
-  return failure ?? { ok: true, message: "Dondurma kaldırıldı, tekrar hoş geldin!" };
+  return result;
 }

@@ -27,6 +27,8 @@ export const subscriptions = pgTable(
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
     cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    // When the current failed-payment episode was first seen; starts the grace period.
+    pastDueSince: timestamp("past_due_since", { withTimezone: true }),
     // Stripe pause_collection.resumes_at while frozen; null = until resumed by hand.
     pauseResumesAt: timestamp("pause_resumes_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -1,8 +1,21 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+
+/* State variants used by components/ui (Base UI sets these data attributes). */
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -37,6 +50,7 @@
   --color-primary: var(--primary);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -61,6 +75,7 @@
   --primary-foreground: oklch(0.985 0 0);
   --success: oklch(0.6 0.15 155);
   --warning: oklch(0.7 0.16 70);
+  --info: oklch(0.55 0.13 245);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -99,6 +114,7 @@
   --primary-foreground: oklch(0.985 0 0);
   --success: oklch(0.72 0.15 155);
   --warning: oklch(0.8 0.15 75);
+  --info: oklch(0.75 0.11 235);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);

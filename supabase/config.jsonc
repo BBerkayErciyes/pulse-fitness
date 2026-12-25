@@ -1,0 +1,49 @@
+// Local development stack only (supabase start). The hosted project is
+// configured in its dashboard and by scripts/configure-supabase-auth.mjs.
+// The schema is managed by Drizzle: apply it with `npm run db:migrate`.
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "pulse-fitness",
+  "api": {
+    "enabled": true,
+    "port": 54321,
+    "schemas": ["public"],
+    "extra_search_path": ["public", "extensions"],
+    "max_rows": 1000
+  },
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    "migrations": { "enabled": false },
+    "seed": { "enabled": false }
+  },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "storage": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://localhost:3000",
+    "additional_redirect_urls": ["http://localhost:3000/**", "http://localhost:3100/**"],
+    "enable_signup": true,
+    "minimum_password_length": 8,
+    // Raised for the end-to-end tests, which sign in many times from one address.
+    "rate_limit": { "email_sent": 1000, "sign_in_sign_ups": 1000, "token_verifications": 1000, "token_refresh": 1000 },
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "double_confirm_changes": true,
+      "secure_password_change": false,
+      "max_frequency": "1s",
+      "otp_expiry": 3600,
+      "template": {
+        "confirmation": { "subject": "Pulse Fitness hesabını doğrula", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "Pulse Fitness şifre sıfırlama", "content_path": "./supabase/templates/recovery.html" },
+        "email_change": { "subject": "Pulse Fitness e-posta değişikliği", "content_path": "./supabase/templates/email_change.html" }
+      }
+    }
+  }
+}

@@ -4,6 +4,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DashboardSubscription, PlanInfo } from "@/lib/subscriptions/dashboard";
+import { graceEndsAt } from "@/lib/access/rules";
+import { isFrozenAt } from "@/lib/subscriptions/freeze-rules";
 import { cn } from "@/lib/utils";
 import { FreezeButton, UnfreezeButton } from "./freeze-control";
 import { ManageBillingButton } from "./manage-billing-button";
@@ -27,12 +29,14 @@ export function SubscriptionCard({
   plan,
   now,
   canSelfFreeze = false,
+  freezeDaysLeft = 0,
 }: {
   subscription: DashboardSubscription | null;
   plan: PlanInfo | null;
   now: number;
   /** Yearly plans include self-service freezing. */
   canSelfFreeze?: boolean;
+  freezeDaysLeft?: number;
 }) {
   if (!subscription || !plan) {
     return (
@@ -53,8 +57,11 @@ export function SubscriptionCard({
     );
   }
 
-  const { status, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd, pauseResumesAt } = subscription;
+  const { status, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd, pastDueSince, pauseResumesAt, freeze } =
+    subscription;
+  const frozen = status === "active" && isFrozenAt(freeze, new Date(now));
   const { percent, daysLeft } = periodProgress(currentPeriodStart, currentPeriodEnd, now);
+  const graceEnd = pastDueSince ? graceEndsAt(pastDueSince) : null;
   const isLive = status !== "canceled";
 
   return (
@@ -66,7 +73,7 @@ export function SubscriptionCard({
         <CardTitle className="text-xl">{plan.name}</CardTitle>
         {plan.price && <p className="text-sm text-muted-foreground">{plan.price}</p>}
         <CardAction>
-          <StatusBadge status={status} />
+          <StatusBadge status={frozen ? "frozen" : status} />
         </CardAction>
       </CardHeader>
 
@@ -75,31 +82,33 @@ export function SubscriptionCard({
           <div className="flex gap-3 rounded-lg bg-warning/15 p-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
             <p>
-              Son ödemen alınamadı. Salona girişin şimdilik açık; kesinti olmaması için aşağıdaki
-              &ldquo;Üyeliği Yönet&rdquo; butonundan ödeme yöntemini güncelle.
+              Son ödemen alınamadı.{" "}
+              {graceEnd && graceEnd.getTime() > now
+                ? `Salona girişin ${formatDate(graceEnd)} tarihine kadar açık; kesinti olmaması için aşağıdaki “Üyeliği Yönet” butonundan ödeme yöntemini güncelle.`
+                : "Salona girişin kapandı. Yeniden açmak için aşağıdaki “Üyeliği Yönet” butonundan ödeme yöntemini güncelle."}
             </p>
           </div>
         )}
 
-        {status === "paused" && (
+        {(frozen || status === "paused") && (
           <div className="flex gap-3 rounded-lg bg-muted p-3 text-sm">
-            <Snowflake className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <Snowflake className="mt-0.5 size-4 shrink-0 text-info" />
             <div className="space-y-3">
-              <p>
-                Üyeliğin{" "}
-                {pauseResumesAt ? (
-                  <>
-                    <span className="font-medium">{formatDate(pauseResumesAt)}</span> tarihine kadar
-                  </>
-                ) : (
-                  "şimdilik"
-                )}{" "}
-                donduruldu. Bu sürede ücret alınmaz ve QR ile giriş yapılamaz.
-              </p>
+              {frozen && freeze ? (
+                <p>
+                  Üyeliğin <span className="font-medium">{formatDate(freeze.frozenUntil)}</span> tarihine kadar donduruldu.
+                  Bu sürede salona giremezsin; yenilenme tarihin dondurma süresi kadar ileri alındı.
+                </p>
+              ) : (
+                <p>
+                  Üyeliğin {pauseResumesAt ? `${formatDate(pauseResumesAt)} tarihine kadar` : "şimdilik"} duraklatıldı. Bu
+                  sürede QR ile giriş yapılamaz.
+                </p>
+              )}
               {canSelfFreeze ? (
                 <UnfreezeButton />
               ) : (
-                <p className="text-muted-foreground">Dondurmayı kaldırmak için salon görevlisine başvur.</p>
+                plan.found && <p className="text-muted-foreground">Erken açtırmak için salon görevlisine başvur.</p>
               )}
             </div>
           </div>
@@ -145,21 +154,32 @@ export function SubscriptionCard({
           </p>
         )}
 
-        {canSelfFreeze && status === "active" && !cancelAtPeriodEnd && (
+        {!plan.found && isLive && (
+          <p className="text-sm text-muted-foreground">
+            Paket bilgin şu an okunamadı; dondurma gibi işlemler kısa süre sonra yeniden görünür.
+          </p>
+        )}
+
+        {canSelfFreeze && status === "active" && !frozen && !cancelAtPeriodEnd && (
           <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">Tatile mi çıkıyorsun? Yıllık paketinle üyeliğini dondurabilirsin.</p>
-            <FreezeButton />
+            <p className="text-sm text-muted-foreground">
+              {freezeDaysLeft > 0
+                ? `Yıllık paketinle üyeliğini dondurabilirsin. Kalan hakkın: ${freezeDaysLeft} gün.`
+                : "Son 365 gündeki dondurma hakkını kullandın."}
+            </p>
+            {freezeDaysLeft > 0 && <FreezeButton maxDays={freezeDaysLeft} now={now} renewsAt={currentPeriodEnd.getTime()} />}
           </div>
         )}
 
-        {isLive && (
-          <div className="border-t pt-4">
-            <ManageBillingButton emphasized={status === "past_due"} />
-            <p className="mt-2 text-xs text-muted-foreground">
-              Kartını güncelle, faturalarını gör veya üyeliğini iptal et.
-            </p>
-          </div>
-        )}
+        <div className="space-y-2 border-t pt-4">
+          {isLive && <ManageBillingButton emphasized={status === "past_due"} />}
+          <p className="text-xs text-muted-foreground">
+            {isLive && "Kartını güncelle veya üyeliğini iptal et. "}
+            <Link href="/dashboard/invoices" className="font-medium text-primary underline-offset-4 hover:underline">
+              Faturalarım
+            </Link>
+          </p>
+        </div>
       </CardContent>
     </Card>
   );
