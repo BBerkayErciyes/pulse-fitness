@@ -13,9 +13,9 @@ export async function SiteHeader() {
   return (
     <header className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4">
       <Link href="/" aria-label={t("homeLink")}>
-        <BrandLogo />
+        <BrandLogo header />
       </Link>
-      <nav aria-label={t("mainMenu")} className="flex items-center gap-1">
+      <nav aria-label={t("mainMenu")} className="flex items-center gap-0.5 sm:gap-1">
         <Preferences />
         <Link href="/pricing" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}>
           {t("plans")}

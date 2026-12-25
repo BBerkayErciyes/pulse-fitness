@@ -34,14 +34,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
     <div className="flex flex-1 flex-col bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <BrandLogo />
+          <BrandLogo header />
           <div className="flex items-center gap-1">
             <Preferences />
             <Link
               href="/dashboard/profile"
               className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-muted-foreground")}
             >
-              <UserRound /> {t("profile")}
+              <UserRound /> <span className="sr-only sm:not-sr-only">{t("profile")}</span>
             </Link>
             <form action={signOut}>
               <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">

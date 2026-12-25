@@ -23,7 +23,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/[locale]/a
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4">
           <div className="flex items-center gap-3">
             <Link href="/admin" aria-label={t("panel")}>
-              <BrandLogo />
+              <BrandLogo header />
             </Link>
             <Badge variant="secondary" className="hidden sm:inline-flex">
               {t("badge")}

@@ -28,6 +28,42 @@ test("English is the default and the switch keeps page and filters", async ({ pa
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
 
+test("the switch shows both languages, marks the current one and fits narrow phones", async ({ page, account }) => {
+  const check = async (path: string, group: string, current: string, other: string) => {
+    await page.goto(path);
+    const control = page.getByRole("group", { name: group });
+    await expect(control.locator('[aria-current="true"]')).toHaveText(current);
+    await expect(control.getByRole("link")).toHaveCount(1);
+    await expect(control.getByRole("link", { name: other, exact: true })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const where = `${path} at ${page.viewportSize()!.width}px`;
+    expect(overflow, where).toBeLessThanOrEqual(0);
+    // The menu neither touches the logo nor runs into the padding of the header.
+    const room = await control.evaluate((el) => {
+      const menu = el.parentElement!;
+      const row = menu.parentElement!;
+      const box = menu.getBoundingClientRect();
+      const end = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+      return { left: box.left - menu.previousElementSibling!.getBoundingClientRect().right, right: end - box.right };
+    });
+    expect(room.left, `${where}: space after the logo`).toBeGreaterThanOrEqual(4);
+    expect(room.right, `${where}: space at the end`).toBeGreaterThanOrEqual(-0.5);
+  };
+  const admin = await account({ role: "admin" });
+  await page.goto("/login");
+  await page.getByLabel("E-mail").fill(admin.email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.waitForURL("**/dashboard");
+  for (const width of [320, 360, 375, 1280]) {
+    await page.setViewportSize({ width, height: 780 });
+    for (const path of ["/pricing", "/legal/privacy", "/dashboard", "/dashboard/profile", "/admin/gates"]) {
+      await check(path, "Language", "en English", "tr Türkçe");
+      await check(`/tr${path}`, "Dil", "tr Türkçe", "en English");
+    }
+  }
+});
+
 test("each page has one address per language", async ({ page, request }) => {
   const prefixed = await request.get("/en/pricing?x=1", { maxRedirects: 0 });
   expect(prefixed.status()).toBe(307);

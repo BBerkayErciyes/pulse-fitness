@@ -33,7 +33,7 @@ export default async function LegalPage({ params }: PageProps<"/[locale]/legal/[
       <header className="border-b bg-background">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
           <Link href="/pricing" aria-label="Pulse Fitness">
-            <BrandLogo />
+            <BrandLogo header />
           </Link>
           <div className="flex items-center gap-1">
             <Preferences />

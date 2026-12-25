@@ -44,11 +44,11 @@ export default async function ProfilePage({ searchParams }: PageProps<"/[locale]
     <div className="flex flex-1 flex-col bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
-          <BrandLogo />
+          <BrandLogo header />
           <div className="flex items-center gap-1">
             <Preferences />
             <Link href="/dashboard" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-muted-foreground")}>
-              <ArrowLeft /> {common("backToPanel")}
+              <ArrowLeft className="hidden sm:block" /> {common("backToPanel")}
             </Link>
           </div>
         </div>
