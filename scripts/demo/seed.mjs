@@ -26,6 +26,10 @@ const sql = connectLocal();
 try {
   await sql`DELETE FROM public.access_logs WHERE gate_id = ANY(${GATES}) OR user_id IN (SELECT id FROM auth.users WHERE email LIKE ${"%@" + DOMAIN})`;
   await sql`DELETE FROM auth.users WHERE email LIKE ${"%@" + DOMAIN}`;
+  // Leftovers of interrupted test runs. This is always a local database.
+  await sql`DELETE FROM auth.users WHERE email LIKE 'e2e-%@example.com' OR email LIKE 'test-%@example.com'`;
+  await sql`DELETE FROM public.access_logs WHERE user_id IS NULL`;
+  await sql`DELETE FROM public.webhook_events`;
   await fakeStripe("POST", "/test/reset");
 
   /** kind: active | ending | past_due | overdue | frozen | was_frozen | canceled | none */

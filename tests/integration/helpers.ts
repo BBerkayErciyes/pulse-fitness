@@ -12,11 +12,16 @@ export const DAY = 86_400_000;
 export const unix = (ms: number) => Math.floor(ms / 1000);
 
 const created: string[] = [];
+const events: string[] = [];
+const startedAt = new Date();
 afterAll(async () => {
   if (created.length > 0) {
     await sql`DELETE FROM public.access_logs WHERE user_id = ANY(${created})`;
     await sql`DELETE FROM auth.users WHERE id = ANY(${created})`;
   }
+  await sql`DELETE FROM public.webhook_events WHERE event_id = ANY(${events})`;
+  // Refused codes without a known member.
+  await sql`DELETE FROM public.access_logs WHERE user_id IS NULL AND NOT granted AND created_at >= ${startedAt}`;
   await sql.end();
 });
 
@@ -60,6 +65,7 @@ export async function subscriptionRow(stripeId: string) {
 
 /** Sends a signed event to the real webhook route. */
 export async function deliver(type: string, object: object, { id = `evt_${randomUUID()}`, secret = process.env.STRIPE_WEBHOOK_SECRET! } = {}) {
+  events.push(id);
   const body = JSON.stringify({ id, object: "event", type, data: { object } });
   const t = unix(Date.now());
   const v1 = createHmac("sha256", secret).update(`${t}.${body}`).digest("hex");

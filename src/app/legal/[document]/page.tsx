@@ -42,8 +42,8 @@ export default async function LegalPage({ params }: PageProps<"/legal/[document]
           {LEGAL_TEXTS_ARE_DRAFTS && (
             <p className="flex gap-2 rounded-lg bg-warning/15 p-3 text-xs">
               <AlertTriangle className="size-4 shrink-0 text-warning" />
-              Taslak metin: köşeli parantez içindeki alanlar doldurulup hukuk danışmanı onayı alınana kadar bilgilendirme
-              amaçlıdır.
+              Demo metin: hukuki geçerliliği yoktur ve bir hukukçu tarafından incelenmemiştir. Köşeli parantez içindeki
+              alanlar bilerek boş bırakılmıştır.
             </p>
           )}
           {LEGAL_CONTENT[doc.id]}

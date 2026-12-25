@@ -1,11 +1,8 @@
 import { Check, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { BrandLogo } from "@/components/brand-logo";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PLAN_KEYS, PLANS, priceIdFor, type PlanDefinition } from "@/lib/billing/plans";
@@ -34,17 +31,7 @@ export const metadata: Metadata = {
 export default function PricingPage() {
   return (
     <div className="flex flex-1 flex-col bg-gradient-to-b from-primary/10 via-background to-background">
-      <header className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
-        <Link href="/" aria-label="Pulse Fitness ana sayfa">
-          <BrandLogo />
-        </Link>
-        <div className="flex items-center gap-1">
-          <ThemeToggle />
-          <Link href="/dashboard" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-            Panelim
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 md:py-16">
         <section className="mx-auto max-w-xl text-center">
@@ -65,6 +52,7 @@ export default function PricingPage() {
           Ödemeler Stripe altyapısıyla güvenle alınır. İstediğin zaman iptal edebilirsin.
         </p>
       </main>
+      <SiteFooter />
     </div>
   );
 }

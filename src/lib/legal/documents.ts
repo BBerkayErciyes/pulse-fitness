@@ -26,7 +26,7 @@ export type LegalDocument = (typeof LEGAL_DOCUMENTS)[number];
 export type LegalDocumentId = LegalDocument["id"];
 
 /**
- * The texts in ./content.tsx are working drafts with placeholders. Keep this
+ * The texts in ./content.tsx are demo texts with placeholders. Keep this
  * true (it shows a notice on the pages) until a lawyer has reviewed them and
  * the placeholders are filled in.
  */

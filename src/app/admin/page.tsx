@@ -101,7 +101,7 @@ async function Members({ searchParams }: Pick<PageProps<"/admin">, "searchParams
 
       <div className="flex min-h-8 items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground tabular-nums">
-          {total} üye{filtered && " filtreyle eşleşti"}
+          {total} kayıt{filtered && " filtreyle eşleşti"}
         </p>
         {viewer.role === "admin" && <ExportLink path="/admin/export/members" params={{ q: query, status }} />}
       </div>

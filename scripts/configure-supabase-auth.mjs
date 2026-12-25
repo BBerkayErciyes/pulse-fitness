@@ -49,6 +49,8 @@ function summarize(cfg) {
     site_url: cfg.site_url,
     recovery_template_cross_device: usesTokenHash(cfg.mailer_templates_recovery_content),
     confirmation_template_cross_device: usesTokenHash(cfg.mailer_templates_confirmation_content),
+    email_change_template_cross_device: usesTokenHash(cfg.mailer_templates_email_change_content),
+    email_change_needs_both_addresses: cfg.mailer_secure_email_change_enabled,
     rate_limit_email_sent_per_hour: cfg.rate_limit_email_sent,
   };
 }
@@ -80,6 +82,10 @@ async function main() {
     mailer_templates_recovery_content: await template("recovery"),
     mailer_subjects_confirmation: "Pulse Fitness hesabını doğrula",
     mailer_templates_confirmation_content: await template("confirmation"),
+    mailer_subjects_email_change: "Pulse Fitness e-posta değişikliği",
+    mailer_templates_email_change_content: await template("email_change"),
+    // Both the old and the new address must confirm.
+    mailer_secure_email_change_enabled: true,
   };
 
   if (mode === "dry-run") {
@@ -89,6 +95,7 @@ async function main() {
       smtp_pass: "<RESEND_API_KEY>",
       mailer_templates_recovery_content: `<supabase/templates/recovery.html, ${payload.mailer_templates_recovery_content.length} chars>`,
       mailer_templates_confirmation_content: `<supabase/templates/confirmation.html, ${payload.mailer_templates_confirmation_content.length} chars>`,
+      mailer_templates_email_change_content: `<supabase/templates/email_change.html, ${payload.mailer_templates_email_change_content.length} chars>`,
     });
     console.log("Run again with --apply to apply.");
     return;

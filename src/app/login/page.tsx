@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth-shell";
+import { DemoAccounts } from "@/components/demo-accounts";
 import { safeNextPath } from "@/lib/safe-next";
 import { LoginForm } from "./login-form";
 
@@ -32,6 +33,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <Suspense fallback={<fieldset disabled><LoginForm next="/dashboard" /></fieldset>}>
         <LoginFormWithRedirect searchParams={searchParams} />
       </Suspense>
+      <DemoAccounts />
     </AuthShell>
   );
 }

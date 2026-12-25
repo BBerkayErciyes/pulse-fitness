@@ -7,11 +7,11 @@ import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/admin", label: "Üyeler", icon: Users },
-  { href: "/admin/access-logs", label: "Geçiş Kayıtları", icon: ScanLine },
+  { href: "/admin/access-logs", label: "Geçişler", icon: ScanLine },
 ] as const;
 const ADMIN_LINKS = [
   { href: "/admin/gates", label: "Turnikeler", icon: DoorOpen },
-  { href: "/admin/events", label: "Ödeme Olayları", icon: TriangleAlert },
+  { href: "/admin/events", label: "Olaylar", icon: TriangleAlert },
 ] as const;
 
 export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
@@ -33,7 +33,7 @@ export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            <Icon className="size-4" /> {label}
+            <Icon className="hidden size-4 sm:block" /> {label}
           </Link>
         );
       })}

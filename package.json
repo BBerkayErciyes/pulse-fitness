@@ -20,7 +20,8 @@
     "demo:build": "node --env-file=.env.demo node_modules/next/dist/bin/next build",
     "test:rls": "node --env-file=.env.demo scripts/run-sql.mjs scripts/test-rls.sql",
     "db:migrate:local": "node --env-file=.env.demo node_modules/drizzle-kit/bin.cjs migrate",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "screenshots": "node --env-file=.env.demo scripts/demo/screenshots.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
