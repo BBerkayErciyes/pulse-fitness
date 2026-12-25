@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { safeNextPath } from "@/lib/safe-next";
 
-it.each(["/dashboard", "/dashboard/profile?tab=1#x", "/pricing?plan=yearly"])("keeps %s", (v) => expect(safeNextPath(v)).toBe(v));
+it.each(["/dashboard", "/dashboard/profile?tab=1#x", "/pricing?plan=yearly"])("keeps %s", (v) => expect(safeNextPath(v, "/fallback")).toBe(v));
 
 it.each([
   "//evil.com",
@@ -16,4 +16,4 @@ it.each([
   "",
   undefined,
   ["/a", "/b"],
-])("replaces %j with the fallback", (v) => expect(safeNextPath(v)).toBe("/dashboard"));
+])("replaces %j with the fallback", (v) => expect(safeNextPath(v, "/fallback")).toBe("/fallback"));

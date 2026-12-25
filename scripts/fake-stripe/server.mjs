@@ -22,8 +22,8 @@ const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? "whsec_local";
 const DAY = 86_400;
 
 const PRICES = {
-  price_demo_monthly: { amount: 99900, interval: "month", product: "Pulse Aylık" },
-  price_demo_yearly: { amount: 899900, interval: "year", product: "Pulse Yıllık" },
+  price_demo_monthly: { amount: 99900, interval: "month", product: "Pulse Monthly" },
+  price_demo_yearly: { amount: 899900, interval: "year", product: "Pulse Yearly" },
 };
 
 const empty = () => ({ customers: {}, sessions: {}, subscriptions: {}, invoices: {}, portals: {}, idempotency: {} });
@@ -182,7 +182,7 @@ const api = {
     return (db.sessions[id] = {
       id, object: "checkout.session", mode: p.mode, status: "open", payment_status: "unpaid", customer: p.customer,
       client_reference_id: p.client_reference_id ?? null, metadata: p.metadata ?? {}, subscription: null,
-      url: `${BASE}/checkout/${id}`, success_url: p.success_url, cancel_url: p.cancel_url, created: now(),
+      url: `${BASE}/checkout/${id}`, success_url: p.success_url, cancel_url: p.cancel_url, locale: p.locale ?? null, created: now(),
       fake: { priceId: item.price, metadata: p.subscription_data?.metadata ?? {} },
     });
   },
@@ -206,7 +206,7 @@ const api = {
   "POST /v1/billing_portal/sessions": (_, p) => {
     find("customer", p.customer);
     const id = newId("bps");
-    return (db.portals[id] = { id, object: "billing_portal.session", customer: p.customer, return_url: p.return_url, url: `${BASE}/portal/${id}`, created: now() });
+    return (db.portals[id] = { id, object: "billing_portal.session", customer: p.customer, return_url: p.return_url, locale: p.locale ?? null, url: `${BASE}/portal/${id}`, created: now() });
   },
 
   // Controls for tests and the demo seed; nothing like them exists in Stripe.

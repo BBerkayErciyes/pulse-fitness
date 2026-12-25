@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/i18n/provider";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { THEME_KEY } from "./theme-script";
@@ -9,6 +10,7 @@ import { THEME_KEY } from "./theme-script";
  * need to know the theme.
  */
 export function ThemeToggle() {
+  const t = useT("common");
   function toggle() {
     const root = document.documentElement;
     const dark = !root.classList.contains("dark");
@@ -27,7 +29,7 @@ export function ThemeToggle() {
       variant="ghost"
       size="icon-sm"
       onClick={toggle}
-      aria-label="Koyu ve açık tema arasında geçiş yap"
+      aria-label={t("themeToggle")}
       className="text-muted-foreground"
     >
       <Moon className="dark:hidden" />

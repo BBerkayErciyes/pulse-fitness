@@ -40,9 +40,9 @@
       "max_frequency": "1s",
       "otp_expiry": 3600,
       "template": {
-        "confirmation": { "subject": "Pulse Fitness hesabını doğrula", "content_path": "./supabase/templates/confirmation.html" },
-        "recovery": { "subject": "Pulse Fitness şifre sıfırlama", "content_path": "./supabase/templates/recovery.html" },
-        "email_change": { "subject": "Pulse Fitness e-posta değişikliği", "content_path": "./supabase/templates/email_change.html" }
+        "confirmation": { "subject": "{{ if eq .Data.locale \"tr\" }}Pulse Fitness hesabını doğrula{{ else }}Confirm your Pulse Fitness account{{ end }}", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "{{ if eq .Data.locale \"tr\" }}Pulse Fitness şifre sıfırlama{{ else }}Reset your Pulse Fitness password{{ end }}", "content_path": "./supabase/templates/recovery.html" },
+        "email_change": { "subject": "{{ if eq .Data.locale \"tr\" }}Pulse Fitness e-posta değişikliği{{ else }}Confirm your new Pulse Fitness e-mail address{{ end }}", "content_path": "./supabase/templates/email_change.html" }
       }
     }
   }

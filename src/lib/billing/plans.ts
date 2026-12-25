@@ -1,3 +1,5 @@
+import type { Key } from "@/i18n/translate";
+
 // Plans offered on /pricing. Clients only ever send a PlanKey; the Stripe
 // price id is resolved here from server env, so nobody can check out an
 // arbitrary price from the Stripe account.
@@ -6,25 +8,29 @@ export type PlanKey = (typeof PLAN_KEYS)[number];
 
 export interface PlanDefinition {
   key: PlanKey;
-  title: string;
-  tagline: string;
-  features: string[];
+  // Keys of the "plans" messages.
+  title: Key<"plans">;
+  name: Key<"plans">;
+  tagline: Key<"plans">;
+  features: Key<"plans">[];
   highlighted: boolean;
 }
 
 export const PLANS: Record<PlanKey, PlanDefinition> = {
   monthly: {
     key: "monthly",
-    title: "Aylık",
-    tagline: "Taahhüt yok, istediğin zaman iptal et.",
-    features: ["Sınırsız salon girişi", "QR ile temassız giriş", "Tüm ekipman ve alanlar", "Aylık esnek ödeme"],
+    title: "monthly",
+    name: "monthlyName",
+    tagline: "monthlyTagline",
+    features: ["monthly1", "monthly2", "monthly3", "monthly4"],
     highlighted: false,
   },
   yearly: {
     key: "yearly",
-    title: "Yıllık",
-    tagline: "Bir yıl boyunca kesintisiz antrenman.",
-    features: ["Aylık paketteki her şey", "Yıllık tek ödeme ile indirim", "Üyelik dondurma hakkı", "Öncelikli destek"],
+    title: "yearly",
+    name: "yearlyName",
+    tagline: "yearlyTagline",
+    features: ["yearly1", "yearly2", "yearly3", "yearly4"],
     highlighted: true,
   },
 };

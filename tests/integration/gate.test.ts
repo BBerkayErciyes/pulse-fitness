@@ -34,15 +34,27 @@ describe("gate decision", () => {
   it("opens once per code", async () => {
     const { user } = await newMember();
     const qr = await token(user.id);
-    expect(await scan(JSON.stringify({ token: qr, gate_id: "t1" }))).toMatchObject({ action: "open", message: "Hoş geldin, Test!" });
+    expect(await scan(JSON.stringify({ token: qr, gate_id: "t1" }))).toMatchObject({ action: "open", message: "Welcome, Test!" });
     expect(await scan(JSON.stringify({ token: qr, gate_id: "t1" }))).toMatchObject({ action: "deny", reason: "token_already_used" });
     expect((await logsOf(user.id)).map((l) => l.granted)).toEqual([true, false]);
+  });
+
+  it("speaks the language of the member, unless the device asks for one", async () => {
+    const { user } = await newMember();
+    await sql`UPDATE public.users SET locale = 'tr' WHERE id = ${user.id}`;
+    const qr = JSON.stringify({ token: await token(user.id) });
+    expect(await scan(qr)).toMatchObject({ action: "open", message: "Hoş geldin, Test!" });
+    expect(await scan(qr)).toMatchObject({ message: "Bu QR kod zaten kullanıldı." });
+    expect(await scan(qr, { headers: { "accept-language": "en" } })).toMatchObject({ message: "This QR code was already used." });
+    // Nobody is known behind an unreadable code.
+    expect(await scan("nonsense", { json: false })).toMatchObject({ message: "Invalid QR code." });
+    expect(await scan("nonsense", { json: false, headers: { "accept-language": "tr-TR,tr;q=0.9" } })).toMatchObject({ message: "Geçersiz QR kod." });
   });
 
   it("refuses a second code of the same member for five minutes", async () => {
     const { user } = await newMember();
     expect(await decideGateEntry(await token(user.id), "t1")).toMatchObject({ granted: true });
-    expect(await decideGateEntry(await token(user.id), "t1")).toEqual({ granted: false, reason: "recent_entry" });
+    expect(await decideGateEntry(await token(user.id), "t1")).toMatchObject({ granted: false, reason: "recent_entry" });
     await age(user.id);
     expect(await decideGateEntry(await token(user.id), "t1")).toMatchObject({ granted: true });
   });
@@ -58,7 +70,7 @@ describe("gate decision", () => {
     const { user, subscriptionId } = await newMember();
     const qr = await token(user.id);
     await sql`UPDATE public.subscriptions SET status = 'canceled', canceled_at = now() WHERE id = ${subscriptionId}`;
-    expect(await decideGateEntry(qr, null)).toEqual({ granted: false, reason: "no_subscription" });
+    expect(await decideGateEntry(qr, null)).toMatchObject({ granted: false, reason: "no_subscription" });
   });
 
   it("closes seven days after a failed payment", async () => {
@@ -71,7 +83,7 @@ describe("gate decision", () => {
     expect(await decideGateEntry(await token(user.id), null)).toMatchObject({ granted: true });
     await age(user.id);
     await overdueFor(7);
-    expect(await decideGateEntry(await token(user.id), null)).toEqual({ granted: false, reason: "payment_overdue" });
+    expect(await decideGateEntry(await token(user.id), null)).toMatchObject({ granted: false, reason: "payment_overdue" });
   });
 
   it("rejects forged, expired and orphaned codes", async () => {
@@ -104,12 +116,12 @@ describe("gate endpoint", () => {
   it("takes the gate name from a device key and stops at once when it is revoked", async () => {
     const { user } = await newMember();
     const key = newGateKey();
-    const [device] = await sql`INSERT INTO public.gate_devices (name, key_hash) VALUES ('Test kapısı', ${hashGateKey(key)}) RETURNING id`;
+    const [device] = await sql`INSERT INTO public.gate_devices (name, key_hash) VALUES ('Test gate', ${hashGateKey(key)}) RETURNING id`;
     try {
       expect(await scan(JSON.stringify({ token: await token(user.id), gate_id: "forged name" }), { key })).toMatchObject({ action: "open" });
-      expect((await logsOf(user.id))[0]!.gate_id).toBe("Test kapısı");
+      expect((await logsOf(user.id))[0]!.gate_id).toBe("Test gate");
       const health = await GET(new Request("http://localhost", { headers: { "x-gate-key": key } }));
-      expect(await health.json()).toMatchObject({ ok: true, gate: "Test kapısı" });
+      expect(await health.json()).toMatchObject({ ok: true, gate: "Test gate" });
 
       await sql`UPDATE public.gate_devices SET revoked_at = now() WHERE id = ${device!.id}`;
       expect(await scan(JSON.stringify({ token: await token(user.id) }), { key })).toMatchObject({ status: 401, action: "deny" });
@@ -123,7 +135,7 @@ describe("gate endpoint", () => {
     const res = await legacyPOST(
       new Request("http://localhost", { method: "POST", headers: { authorization: `Bearer ${sharedKey}` }, body: JSON.stringify({ token: await token(user.id) }) }),
     );
-    expect(await res.json()).toEqual({ access: true, user: "Test Üye" });
+    expect(await res.json()).toEqual({ access: true, user: "Test Member" });
   });
 });
 
@@ -131,10 +143,10 @@ describe("manual entry", () => {
   it("follows the subscription and consent rules and logs who did it", async () => {
     const { user } = await newMember();
     const staff = await newUser({ role: "staff" });
-    const enter = () => recordManualBypass({ userId: user.id, actorId: staff.id, note: " telefonu yok " });
-    expect(await enter()).toEqual({ ok: true, fullName: "Test Üye" });
+    const enter = () => recordManualBypass({ userId: user.id, actorId: staff.id, note: " no phone " });
+    expect(await enter()).toEqual({ ok: true, fullName: "Test Member" });
     expect(await enter()).toEqual({ ok: false, reason: "duplicate" });
-    expect((await logsOf(user.id))[0]).toMatchObject({ actor_id: staff.id, note: "telefonu yok", reason: "manual_bypass" });
+    expect((await logsOf(user.id))[0]).toMatchObject({ actor_id: staff.id, note: "no phone", reason: "manual_bypass" });
 
     await age(user.id);
     await sql`DELETE FROM public.user_consents WHERE user_id = ${user.id}`;

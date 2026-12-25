@@ -8,7 +8,7 @@ const BASE = "http://internal.invalid";
  * prefixes: browsers read "/\\evil.com" and "/<tab>/evil.com" as
  * "//evil.com", an absolute URL to another host.
  */
-export function safeNextPath(value: unknown, fallback = "/dashboard"): string {
+export function safeNextPath(value: unknown, fallback: string): string {
   if (typeof value !== "string" || !value.startsWith("/")) return fallback;
   // Backslashes and control characters never occur in our own links.
   if (/[\\\u0000-\u001f\u007f]/.test(value)) return fallback;

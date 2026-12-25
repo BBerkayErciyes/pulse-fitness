@@ -2,6 +2,7 @@ import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { lockEntry } from "@/db/locks";
 import { accessLogs } from "@/db/schema";
+import type { Locale } from "@/i18n/config";
 import { checkAccessEligibility } from "./eligibility";
 import { REENTRY_BLOCK_SECONDS, type AccessDenial } from "./rules";
 import { verifyAccessToken } from "./token";
@@ -17,9 +18,10 @@ export type DenyReason =
   | "user_not_found"
   | AccessDenial;
 
+/** `locale` is the member's language; absent when the member is not known. */
 export type GateDecision =
-  | { granted: true; userId: string; firstName: string; fullName: string }
-  | { granted: false; reason: DenyReason };
+  | { granted: true; userId: string; firstName: string; fullName: string; locale: Locale }
+  | { granted: false; reason: DenyReason; locale?: Locale };
 
 /**
  * The single entry decision shared by every gate endpoint. Every outcome,
@@ -47,22 +49,22 @@ export async function decideGateEntry(token: string, gateId: string | null): Pro
   return getDb().transaction(async (tx): Promise<GateDecision> => {
     await lockEntry(tx, userId);
 
-    const refuse = async (reason: DenyReason): Promise<GateDecision> => {
+    const refuse = async (reason: DenyReason, locale?: Locale): Promise<GateDecision> => {
       await tx
         .insert(accessLogs)
         .values({ userId: reason === "user_not_found" ? null : userId, tokenId, gateId, granted: false, reason });
-      return { granted: false, reason };
+      return { granted: false, reason, ...(locale && { locale }) };
     };
 
     const eligibility = await checkAccessEligibility(userId, tx);
-    if (!eligibility.eligible) return refuse(eligibility.reason);
+    if (!eligibility.eligible) return refuse(eligibility.reason, eligibility.locale);
 
     const [used] = await tx
       .select({ id: accessLogs.id })
       .from(accessLogs)
       .where(and(eq(accessLogs.tokenId, tokenId), eq(accessLogs.granted, true)))
       .limit(1);
-    if (used) return refuse("token_already_used");
+    if (used) return refuse("token_already_used", eligibility.locale);
 
     // Manual entries have no token and do not count: they are the front desk's
     // way to override this very rule.
@@ -78,9 +80,10 @@ export async function decideGateEntry(token: string, gateId: string | null): Pro
         ),
       )
       .limit(1);
-    if (recent) return refuse("recent_entry");
+    if (recent) return refuse("recent_entry", eligibility.locale);
 
     await tx.insert(accessLogs).values({ userId, tokenId, gateId, granted: true });
-    return { granted: true, userId, firstName: eligibility.firstName, fullName: eligibility.fullName };
+    const { firstName, fullName, locale } = eligibility;
+    return { granted: true, userId, firstName, fullName, locale };
   });
 }

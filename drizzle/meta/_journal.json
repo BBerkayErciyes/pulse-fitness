@@ -92,6 +92,13 @@
       "when": 1798183915016,
       "tag": "0012_gate_devices_maintenance",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798200000922,
+      "tag": "0013_member_language",
+      "breakpoints": true
     }
   ]
 }

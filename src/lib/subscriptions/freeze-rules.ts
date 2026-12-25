@@ -1,3 +1,4 @@
+import { notice, type Notice } from "@/i18n/translate";
 import { isUuid } from "@/lib/uuid";
 import type { SubscriptionStatus } from "@/db/schema";
 
@@ -49,12 +50,12 @@ export interface FreezableSubscription {
 }
 
 /** Why this subscription cannot be frozen now, as a message; null when it can. */
-export function freezeBlocker(sub: FreezableSubscription, current: FreezeWindow | null, now: Date): string | null {
-  if (sub.status === "paused" || isFrozenAt(current, now)) return "Üyelik zaten dondurulmuş.";
-  if (sub.status !== "active") return "Yalnızca aktif bir üyelik dondurulabilir.";
-  if (sub.cancelAtPeriodEnd) return "Dönem sonunda bitecek bir üyelik dondurulamaz.";
+export function freezeBlocker(sub: FreezableSubscription, current: FreezeWindow | null, now: Date): Notice | null {
+  if (sub.status === "paused" || isFrozenAt(current, now)) return notice("alreadyFrozen");
+  if (sub.status !== "active") return notice("onlyActiveFreezes");
+  if (sub.cancelAtPeriodEnd) return notice("endingCannotFreeze");
   // Between the period end and the renewal event there is no date to extend.
-  if (sub.currentPeriodEnd <= now) return "Üyeliğin şu an yenileniyor. Biraz sonra tekrar dene.";
+  if (sub.currentPeriodEnd <= now) return notice("renewingNow");
   return null;
 }
 

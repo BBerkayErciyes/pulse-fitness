@@ -1,5 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { after, NextResponse, type NextRequest } from "next/server";
+import { localePath, splitLocale } from "@/i18n/config";
 import { syncStripeEmail } from "@/lib/account/sync-stripe-email";
 import { safeNextPath } from "@/lib/safe-next";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -18,7 +19,10 @@ const ALLOWED_TYPES = new Set<EmailOtpType>(["recovery", "email", "signup", "ema
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
-  const next = safeNextPath(searchParams.get("next"));
+  const next = safeNextPath(searchParams.get("next"), "/dashboard");
+  // This route has no language of its own; the page the link leads to does.
+  const { locale, path } = splitLocale(next);
+  const redirectTo = (target: string) => NextResponse.redirect(new URL(localePath(locale, target), origin));
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   const code = searchParams.get("code");
@@ -36,13 +40,12 @@ export async function GET(request: NextRequest) {
     // `new_email` stays set until the second address is confirmed as well.
     const state = !ok ? "error" : data.user && !data.user.new_email ? "done" : "half";
     if (state === "done") after(() => syncStripeEmail(data.user!.id, data.user!.email!));
-    return NextResponse.redirect(new URL(`/dashboard/profile?email_change=${state}`, origin));
+    return redirectTo(`/dashboard/profile?email_change=${state}`);
   }
   if (ok) {
     return NextResponse.redirect(new URL(next, origin));
   }
   // Send the member somewhere they can retry the flow they were in.
-  const isRecovery = type === "recovery" || next === "/reset-password";
-  const retry = isRecovery ? "/forgot-password?error=link_invalid" : "/login?error=link_invalid";
-  return NextResponse.redirect(new URL(retry, origin));
+  const isRecovery = type === "recovery" || path === "/reset-password";
+  return redirectTo(isRecovery ? "/forgot-password?error=link_invalid" : "/login?error=link_invalid");
 }

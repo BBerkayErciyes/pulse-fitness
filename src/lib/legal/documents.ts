@@ -1,34 +1,21 @@
 // Legal texts members must accept. Bump a document's `version` whenever its
 // text changes materially: everyone is then asked to accept the new version
-// (old acceptances stay in user_consents as evidence).
+// (old acceptances stay in user_consents as evidence). The `id` is stored with
+// each acceptance and must not change; `slug` is the public address, `title` a
+// key of the "legal" messages.
 export const LEGAL_DOCUMENTS = [
-  {
-    id: "mesafeli-satis",
-    title: "Mesafeli Satış Sözleşmesi",
-    short: "Mesafeli Satış Sözleşmesi'ni",
-    version: "2026-10-26",
-  },
-  {
-    id: "kvkk",
-    title: "KVKK Aydınlatma Metni ve Açık Rıza Beyanı",
-    short: "KVKK Aydınlatma Metni'ni ve Açık Rıza Beyanı'nı",
-    version: "2026-10-26",
-  },
-  {
-    id: "saglik-beyani",
-    title: "Sağlık Beyanı",
-    short: "Sağlık Beyanı'nı",
-    version: "2026-10-26",
-  },
+  { id: "mesafeli-satis", slug: "distance-sales", title: "sales", version: "2026-10-26" },
+  { id: "kvkk", slug: "privacy", title: "privacy", version: "2026-10-26" },
+  { id: "saglik-beyani", slug: "health-declaration", title: "health", version: "2026-10-26" },
 ] as const;
 
 export type LegalDocument = (typeof LEGAL_DOCUMENTS)[number];
 export type LegalDocumentId = LegalDocument["id"];
 
 /**
- * The texts in ./content.tsx are demo texts with placeholders. Keep this
- * true (it shows a notice on the pages) until a lawyer has reviewed them and
- * the placeholders are filled in.
+ * The texts in ./content are demo texts with placeholders. Keep this true (it
+ * shows a notice on the pages) until a lawyer has reviewed them and the
+ * placeholders are filled in.
  */
 export const LEGAL_TEXTS_ARE_DRAFTS = true;
 

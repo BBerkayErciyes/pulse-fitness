@@ -12,7 +12,7 @@ interface Account {
   name: string;
 }
 
-interface Fixtures {
+export interface Fixtures {
   sql: ReturnType<typeof connectLocal>;
   /** Creates a confirmed account; removed again after the test. */
   account: (options?: { role?: "member" | "staff" | "admin"; plan?: "monthly" | "yearly"; consents?: boolean }) => Promise<Account>;
@@ -51,9 +51,9 @@ export { expect };
 
 export async function login(page: Page, email: string, password = PASSWORD) {
   await page.goto("/login");
-  await page.getByLabel("E-posta").fill(email);
-  await page.getByLabel("Şifre", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
   await page.waitForURL("**/dashboard");
 }
 
@@ -70,9 +70,9 @@ export async function openDialog(page: Page, button: Locator) {
 /** Presses the QR button and returns the token inside the code. */
 export async function showQr(page: Page): Promise<string> {
   const response = page.waitForResponse("**/api/access/generate");
-  await page.getByRole("button", { name: "QR Üret" }).click();
+  await page.getByRole("button", { name: "Create entry QR code" }).click();
   const { token } = await (await response).json();
-  await expect(page.getByLabel("Giriş QR kodu")).toBeVisible();
+  await expect(page.getByLabel("Entry QR code")).toBeVisible();
   return token;
 }
 

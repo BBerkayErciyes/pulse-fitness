@@ -1,3 +1,4 @@
+import { Preferences } from "@/components/preferences";
 import type { ReactNode } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 
@@ -10,6 +11,9 @@ export function AuthShell({ subtitle, children }: { subtitle: string; children: 
           <p className="text-sm text-muted-foreground">{subtitle}</p>
         </div>
         {children}
+        <div className="flex items-center justify-center gap-1">
+          <Preferences />
+        </div>
       </div>
     </main>
   );

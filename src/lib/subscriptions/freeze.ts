@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { getDb, type DbOrTx } from "@/db";
 import { lockFreezeQuota, lockSubscription } from "@/db/locks";
 import { subscriptionFreezes, subscriptions } from "@/db/schema";
+import { notice, type Notice } from "@/i18n/translate";
 import { getStripe } from "@/lib/stripe";
 import type { PlanInfo } from "./dashboard";
 import {
@@ -30,7 +31,7 @@ export const planAllowsSelfFreeze = (plan: Pick<PlanInfo, "interval">) => plan.i
 
 const seconds = (date: Date) => Math.ceil(date.getTime() / 1000);
 const wholeSecond = (date: Date) => new Date(Math.floor(date.getTime() / 1000) * 1000);
-const fail = (message: string): ActionResult => ({ ok: false, message });
+const fail = (message: Notice): ActionResult => ({ ok: false, message });
 
 /** The freeze in force now, or else the latest one; null when never frozen. */
 export async function latestFreeze(subscriptionId: string, db: DbOrTx = getDb()) {
@@ -75,12 +76,12 @@ export async function freezeSubscription(input: {
 }): Promise<ActionResult> {
   const { subscriptionId, days, actorId } = input;
   const row = await loadSubscription(getDb(), subscriptionId);
-  if (!row) return fail("Abonelik bulunamadı.");
+  if (!row) return fail(notice("subscriptionNotFound"));
   const stripeId = row.stripeSubscriptionId;
 
   let freeze: FreezeRecord;
   try {
-    const prepared = await getDb().transaction(async (tx): Promise<{ freeze: FreezeRecord } | { error: string }> => {
+    const prepared = await getDb().transaction(async (tx): Promise<{ freeze: FreezeRecord } | { error: Notice }> => {
       await lockFreezeQuota(tx, row.userId);
       await refreshSubscription(tx, stripeId);
       const sub = (await loadSubscription(tx, subscriptionId))!;
@@ -92,11 +93,11 @@ export async function freezeSubscription(input: {
         .select({ id: subscriptionFreezes.id })
         .from(subscriptionFreezes)
         .where(and(eq(subscriptionFreezes.subscriptionId, subscriptionId), eq(subscriptionFreezes.status, "pending")));
-      if (pending) return { error: "Önceki dondurma işlemi hâlâ tamamlanıyor. Biraz sonra tekrar dene." };
+      if (pending) return { error: notice("freezePending") };
       const remaining = await getRemainingFreezeDays(row.userId, now, tx);
       if (days > remaining) {
         return {
-          error: remaining === 0 ? "Son 365 gündeki dondurma hakkın doldu." : `En fazla ${remaining} gün dondurulabilir.`,
+          error: remaining === 0 ? notice("freezeQuotaUsed") : notice("freezeAtMost", { count: remaining }),
         };
       }
 
@@ -120,8 +121,8 @@ export async function freezeSubscription(input: {
     console.error(`[freeze] could not prepare ${stripeId}:`, err instanceof Error ? err.message : err);
     return fail(
       err instanceof PermanentSyncError
-        ? "Bu abonelik Stripe'ta bulunamadı."
-        : "Ödeme sistemine ulaşılamadı. Biraz sonra tekrar dene.",
+        ? notice("notInStripe")
+        : notice("stripeUnreachable"),
     );
   }
 
@@ -152,17 +153,17 @@ export async function freezeSubscription(input: {
     });
     if (!applied) {
       await dropPending();
-      return fail("Üyeliğin bu sırada değişti. Sayfayı yenileyip tekrar dene.");
+      return fail(notice("changedMeanwhile"));
     }
-    return { ok: true, message: `Üyelik ${days} gün donduruldu.` };
+    return { ok: true, message: notice("frozen", { count: days }) };
   } catch (err) {
     console.error(`[freeze] ${freeze.id} on ${stripeId} failed:`, err instanceof Error ? err.message : err);
     if (err instanceof Stripe.errors.StripeInvalidRequestError) {
       await dropPending();
-      return fail("Stripe bu işlemi reddetti. Üyelik dondurulmadı.");
+      return fail(notice("freezeRejected"));
     }
     // Unknown outcome: keep the pending row until Stripe tells us.
-    return fail("Dondurma şu an doğrulanamadı. Birkaç dakika sonra sayfayı yenileyip kontrol et.");
+    return fail(notice("freezeUnconfirmed"));
   }
 }
 
@@ -172,7 +173,7 @@ export async function freezeSubscription(input: {
  */
 export async function unfreezeSubscription(subscriptionId: string): Promise<ActionResult> {
   const row = await loadSubscription(getDb(), subscriptionId);
-  if (!row) return fail("Abonelik bulunamadı.");
+  if (!row) return fail(notice("subscriptionNotFound"));
   const stripeId = row.stripeSubscriptionId;
 
   try {
@@ -183,9 +184,9 @@ export async function unfreezeSubscription(subscriptionId: string): Promise<Acti
 
       if (!isFrozenAt(freeze, now)) {
         // Freezes made before migration 0011 used Stripe's pause_collection.
-        if (!current.pause_collection) return fail("Bu üyelik dondurulmuş değil.");
+        if (!current.pause_collection) return fail(notice("notFrozen"));
         await syncStripeSubscription(tx, await getStripe().subscriptions.update(stripeId, { pause_collection: "" }));
-        return { ok: true, message: "Dondurma kaldırıldı, üyelik yeniden aktif." };
+        return { ok: true, message: notice("unfrozen") };
       }
 
       const ended: FreezeRecord = { ...freeze!, frozenUntil: now };
@@ -202,11 +203,11 @@ export async function unfreezeSubscription(subscriptionId: string): Promise<Acti
         ...(stillOurs && !current.cancel_at_period_end && current.cancel_at === plannedEnd ? { cancel_at: newEnd } : {}),
       });
       await syncStripeSubscription(tx, sub);
-      return { ok: true, message: "Dondurma kaldırıldı, üyelik yeniden aktif." };
+      return { ok: true, message: notice("unfrozen") };
     });
   } catch (err) {
     console.error(`[freeze] unfreeze ${stripeId} failed:`, err instanceof Error ? err.message : err);
-    return fail("Dondurma kaldırılamadı. Biraz sonra tekrar dene.");
+    return fail(notice("unfreezeFailed"));
   }
 }
 

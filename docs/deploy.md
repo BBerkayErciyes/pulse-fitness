@@ -32,6 +32,10 @@ Migration `0010` adds constraints as `NOT VALID`. They apply to new and changed 
 
 Freezes made with the earlier `pause_collection` design are not converted. Before the update, end them in the old version, or remove the pause in the Stripe Dashboard.
 
+Migration `0013` adds the language of each member. Existing members are set to Turkish, new ones get the language of the page they sign up on. Run `npm run auth:configure -- --apply` again after the update, because the account e-mails now exist in both languages.
+
+The legal pages have new addresses: `/legal/distance-sales`, `/legal/privacy` and `/legal/health-declaration`. Update links to the old ones.
+
 ## 2. Stripe
 
 1. Create a product with a monthly price and one with a yearly price. Put the price ids into `STRIPE_PRICE_MONTHLY` and `STRIPE_PRICE_YEARLY`. The interval of the price decides whether members may freeze it themselves.
@@ -68,7 +72,7 @@ Check first that Stripe supports businesses in your country.
 
 ## 4. Turnstiles
 
-1. Create a key for each device under Turnikeler in the admin panel. It is shown once.
+1. Create a key for each device under Turnstiles in the admin panel. It is shown once.
 2. Test the connection from the device network:
 
    ```bash
@@ -84,6 +88,8 @@ Check first that Stripe supports businesses in your country.
 
    {"token": "<scanned text>"}
    ```
+
+   The `message` in the answer is in the member's language. Send `Accept-Language: en` or `tr` to always get the same one.
 
    Scanners that cannot build JSON may send the scanned text as `text/plain`. Open the door only for `"action": "open"`. Treat timeouts and all other answers as closed.
 
@@ -101,6 +107,6 @@ The automated tests use a fake Stripe server. Do these steps once with a real te
 
 ## 6. Operation
 
-- Look at Olaylar in the admin panel regularly. Each entry there is a payment event that needs a person, for example a second subscription to refund.
+- Look at Events in the admin panel regularly. Each entry there is a payment event that needs a person, for example a second subscription to refund.
 - The daily jobs run at 02:15 and 06:00 UTC. `npm run reminders:setup -- --status` shows the last runs.
 - To replace `ACCESS_TOKEN_SECRET`, change it and deploy. Codes that are open at that moment stop working, and members create a new one.

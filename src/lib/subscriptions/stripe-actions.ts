@@ -1,10 +1,11 @@
 import Stripe from "stripe";
 import { getDb } from "@/db";
 import { lockSubscription } from "@/db/locks";
+import { notice, type Notice } from "@/i18n/translate";
 import { getStripe } from "@/lib/stripe";
 import { syncStripeSubscription } from "./stripe-sync";
 
-export type ActionResult = { ok: true; message: string } | { ok: false; message: string };
+export type ActionResult = { ok: boolean; message: Notice };
 
 /**
  * Stripe stays the source of truth: change the subscription there and
@@ -30,11 +31,11 @@ export async function applySubscriptionChange(
     console.error(`[subscriptions] change on ${stripeSubscriptionId} failed:`, err instanceof Error ? err.message : err);
     if (changedInStripe) {
       // The change is done in Stripe; the webhook will bring our row in line.
-      return { ok: true, message: "İşlem Stripe'ta yapıldı; birkaç saniye içinde güncellenecek." };
+      return { ok: true, message: notice("doneInStripe") };
     }
     if (err instanceof Stripe.errors.StripeInvalidRequestError) {
-      return { ok: false, message: "Stripe bu işlemi reddetti. Abonelik Stripe'ta zaten sonlanmış olabilir." };
+      return { ok: false, message: notice("stripeRejected") };
     }
-    return { ok: false, message: "Ödeme sistemine ulaşılamadı. Biraz sonra tekrar dene." };
+    return { ok: false, message: notice("stripeUnreachable") };
   }
 }

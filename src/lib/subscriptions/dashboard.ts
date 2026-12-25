@@ -5,26 +5,17 @@ import { accessLogs, subscriptions, users } from "@/db/schema";
 import { getStripe } from "@/lib/stripe";
 import { latestFreezeJoin, toFreezeWindow } from "./freeze-query";
 
-const INTERVAL_LABELS: Record<string, string> = { day: "gün", week: "hafta", month: "ay", year: "yıl" };
-
 export interface PlanInfo {
   /** False when Stripe could not be reached or the price does not exist. */
   found: boolean;
+  /** The product name in Stripe; planLabel() turns it into what people see. */
   name: string;
-  /** Formatted, e.g. "₺499,00 / ay". */
-  price: string | null;
   /** Minor units (kuruş), for comparisons such as yearly savings. */
   unitAmount: number | null;
   currency: string | null;
   interval: string | null;
   /** e.g. 3 for "every 3 months"; 1 when not recurring or unknown. */
   intervalCount: number;
-}
-
-export function formatMoney(minorUnits: number, currency: string): string {
-  return new Intl.NumberFormat("tr-TR", { style: "currency", currency: currency.toUpperCase() }).format(
-    minorUnits / 100,
-  );
 }
 
 /**
@@ -35,20 +26,16 @@ export const getPlanInfo = cache(async (priceId: string): Promise<PlanInfo> => {
   try {
     const price = await getStripe().prices.retrieve(priceId, { expand: ["product"] });
     const product = typeof price.product === "string" || "deleted" in price.product ? null : price.product;
-    const amount = price.unit_amount === null ? null : formatMoney(price.unit_amount, price.currency);
-    const interval = price.recurring?.interval ?? null;
-    const intervalLabel = interval ? (INTERVAL_LABELS[interval] ?? null) : null;
     return {
       found: true,
       name: product?.name ?? price.nickname ?? priceId,
-      price: amount && intervalLabel ? `${amount} / ${intervalLabel}` : amount,
       unitAmount: price.unit_amount,
       currency: price.currency,
-      interval,
+      interval: price.recurring?.interval ?? null,
       intervalCount: price.recurring?.interval_count ?? 1,
     };
   } catch {
-    return { found: false, name: priceId, price: null, unitAmount: null, currency: null, interval: null, intervalCount: 1 };
+    return { found: false, name: priceId, unitAmount: null, currency: null, interval: null, intervalCount: 1 };
   }
 });
 

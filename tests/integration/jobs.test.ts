@@ -59,6 +59,21 @@ describe("reminders", () => {
     expect(sentTo(m.user.email)).toHaveLength(1);
   });
 
+  it("writes in the language of the member", async () => {
+    const [en, tr] = [await newMember({ endsInDays: 2 }), await newMember({ endsInDays: 2 })];
+    await sql`UPDATE public.users SET locale = 'tr' WHERE id = ${tr.user.id}`;
+    await run();
+    const mail = (m: typeof en) => sentTo(m.user.email)[0]![0];
+    expect(mail(en).subject).toMatch(/^Your membership renews on \d+ \w+ \d{4}$/);
+    expect(mail(en).text).toContain("Your Pulse Yearly membership will renew automatically");
+    expect(mail(en).text).toContain("₺8,999.00 / year");
+    expect(mail(en).text).toContain("http://localhost:3000/dashboard");
+    expect(mail(tr).subject).toMatch(/^Üyeliğin .+ tarihinde yenilenecek$/);
+    expect(mail(tr).text).toContain("₺8.999,00 / yıl");
+    expect(mail(tr).text).toContain("http://localhost:3000/tr/dashboard");
+    expect(mail(tr).html).toContain('<html lang="tr">');
+  });
+
   it("takes over a reminder whose run died before sending", async () => {
     const m = await newMember({ endsInDays: 2 });
     const claim = (age: string) => sql`INSERT INTO public.subscription_reminders (subscription_id, kind, period_end, sent_at)

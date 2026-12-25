@@ -4,7 +4,7 @@
 
 A membership and door access system for a gym. Members buy a subscription, open a QR code on their phone and pass a turnstile. Staff look up members and record entries by hand. Admins manage subscriptions, turnstiles and failed payment events.
 
-The user interface is in Turkish. The gym is fictional and the legal texts are demo texts.
+The interface, e-mails and turnstile messages are in English and Turkish. English is the default; Turkish pages are under `/tr`. The gym is fictional and the legal texts are demo texts.
 
 | Member panel | Frozen membership | Turnstile simulator |
 | --- | --- | --- |
@@ -23,6 +23,7 @@ More pictures are in [docs/screenshots](docs/screenshots).
 - Open a QR code that is valid for 30 seconds and one entry
 - Freeze a yearly membership for up to 30 days within 365 days; the renewal date moves by the same time
 - See invoices, also after the membership has ended, and delete the account
+- Switch between English and Turkish; later e-mails follow the choice
 
 **Staff and admins**
 
@@ -58,7 +59,7 @@ flowchart LR
   gate["Turnstile controller"]
 
   subgraph app["Next.js application"]
-    proxy["proxy.ts: session refresh, redirects"]
+    proxy["proxy.ts: session refresh, language, redirects"]
     pages["Pages and server actions"]
     api["Route handlers: QR, gate, webhook, cron"]
   end
@@ -111,6 +112,7 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tail
 | [Short signed codes, checked again at the gate](docs/adr/0004-gate-access.md) | A copied code is of little use, a cancellation works at once | The gate needs a network connection |
 | [CSP without nonces](docs/adr/0005-content-security-policy.md) | Pages stay prerendered | Inline scripts are allowed |
 | [A small fake Stripe server for tests](docs/adr/0006-fake-stripe.md) | Runs offline and without keys, including checkout pages | It has to be kept in line with Stripe |
+| [Typed message files and a language in the path](docs/adr/0007-two-languages.md) | Pages stay prerendered in both languages, missing texts fail a test | No ICU message format, links need a wrapper |
 
 ## Run the demo
 
@@ -129,12 +131,12 @@ All demo accounts use the password `demo-pulse-2026`:
 | Account | State |
 | --- | --- |
 | `admin@demo.example.com` | Admin |
-| `personel@demo.example.com` | Front desk staff |
-| `uye@demo.example.com` | Active yearly membership |
-| `donuk@demo.example.com` | Frozen membership |
-| `geciken@demo.example.com` | Payment failed two days ago |
-| `eski@demo.example.com` | Canceled membership |
-| `yeni@demo.example.com` | No membership yet |
+| `staff@demo.example.com` | Front desk staff |
+| `member@demo.example.com` | Active yearly membership |
+| `frozen@demo.example.com` | Frozen membership |
+| `past-due@demo.example.com` | Payment failed two days ago |
+| `canceled@demo.example.com` | Canceled membership |
+| `new@demo.example.com` | No membership yet |
 
 The turnstile simulator is at http://localhost:3000/simulator. It sends codes through the same endpoint as real hardware and exists only when `DEMO_MODE=1`.
 
@@ -145,7 +147,7 @@ To run the app against your own Supabase and Stripe test accounts, follow the [d
 | Command | What it checks | Needs |
 | --- | --- | --- |
 | `npm run lint`, `npm run typecheck` | Code style and types | Nothing |
-| `npm test` | Entry rules, freeze arithmetic, state machine, webhook parsing, CSV | Nothing |
+| `npm test` | Entry rules, freeze arithmetic, state machine, webhook parsing, CSV, complete translations | Nothing |
 | `npm run test:rls` | What each role may read and write through the public API, on every table | Local Supabase |
 | `npm run test:integration` | Webhooks, freeze, checkout, gate, account deletion, jobs against Postgres | Local Supabase |
 | `npm run test:e2e` | Main flows in a browser, desktop and phone | Local Supabase, `npm run demo:build` |
@@ -156,7 +158,9 @@ Before the first database test, run `npm run db:migrate:local`; before the first
 ## Project layout
 
 ```
-src/app            pages, server actions, route handlers
+src/app/[locale]   pages and server actions, in both languages
+src/app/api        route handlers
+src/i18n           messages, translator, date and money formats
 src/lib/access     entry rules, QR tokens, gate decision, device keys
 src/lib/subscriptions  Stripe sync, state machine, freeze
 src/lib/billing    checkout, plans
@@ -179,6 +183,6 @@ The daily job deletes entry logs after 365 days, processed payment events after 
 - A phone screenshot passed on within 30 seconds works once if the member has not entered in the last five minutes. The system does not check who holds the phone.
 - Changing the e-mail address or password in the app asks for the current password. Someone who has stolen a session could still call the Supabase Auth API directly, which does not ask for it.
 - If a member manages to pay twice, the second subscription is reported to the admin and has to be refunded by hand.
-- There is one gym, one currency and one time zone (Europe/Istanbul). The interface is only in Turkish.
+- There is one gym, one currency and one time zone (Europe/Istanbul).
 - The legal texts are placeholders and have not been reviewed by a lawyer.
 - There is no error tracking service; errors go to the server log.

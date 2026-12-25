@@ -11,7 +11,7 @@ export default defineConfig({
   timeout: 40_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: process.env.APP_URL, locale: "tr-TR", trace: "retain-on-failure", actionTimeout: 10_000, navigationTimeout: 15_000 },
+  use: { baseURL: process.env.APP_URL, locale: "en-GB", trace: "retain-on-failure", actionTimeout: 10_000, navigationTimeout: 15_000 },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     // The member flows happen on a phone.

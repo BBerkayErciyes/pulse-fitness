@@ -7,9 +7,9 @@ BEGIN;
 -- so the signup trigger is exercised.
 INSERT INTO auth.users (id, email, aud, role, raw_user_meta_data) VALUES
   ('00000000-0000-0000-0000-00000000000a', 'alice@test.local', 'authenticated', 'authenticated',
-   '{"first_name":"Alice","last_name":"A","phone":"+905550000001","role":"admin"}'),
+   '{"first_name":"Alice","last_name":"A","phone":"+905550000001","role":"admin","locale":"tr"}'),
   ('00000000-0000-0000-0000-00000000000b', 'bob@test.local', 'authenticated', 'authenticated',
-   '{"first_name":"Bob","last_name":"B"}'),
+   '{"first_name":"Bob","last_name":"B","locale":"xx"}'),
   ('00000000-0000-0000-0000-00000000000c', 'admin@test.local', 'authenticated', 'authenticated',
    '{"first_name":"Ada","last_name":"Admin"}'),
   ('00000000-0000-0000-0000-00000000000d', 'staff@test.local', 'authenticated', 'authenticated',
@@ -27,6 +27,9 @@ BEGIN
   IF (SELECT first_name || '|' || phone || '|' || role FROM public.users
       WHERE id = '00000000-0000-0000-0000-00000000000a') <> 'Alice|+905550000001|member' THEN
     RAISE EXCEPTION 'trigger: metadata mapping wrong, or role taken from metadata';
+  END IF;
+  IF (SELECT string_agg(locale, ',' ORDER BY id) FROM public.users WHERE id::text LIKE '00000000-0000-0000-0000-00000000000_') <> 'tr,en,en,en' THEN
+    RAISE EXCEPTION 'trigger: language must come from metadata when valid, else be English';
   END IF;
 END $$;
 

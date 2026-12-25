@@ -1,5 +1,6 @@
+import { getT } from "@/i18n/server";
 import { Badge } from "@/components/ui/badge";
-import { STATUS_LABELS, type DisplayStatus } from "@/lib/subscriptions/labels";
+import type { DisplayStatus } from "@/lib/subscriptions/labels";
 import { cn } from "@/lib/utils";
 
 const STATUS_STYLES: Record<DisplayStatus, string> = {
@@ -10,11 +11,12 @@ const STATUS_STYLES: Record<DisplayStatus, string> = {
   canceled: "bg-destructive/10 text-destructive",
 };
 
-export function StatusBadge({ status }: { status: DisplayStatus }) {
+export async function StatusBadge({ status }: { status: DisplayStatus }) {
+  const t = await getT("status");
   return (
     <Badge className={cn("gap-1.5 font-medium", STATUS_STYLES[status])}>
       <span className="size-1.5 rounded-full bg-current" aria-hidden />
-      {STATUS_LABELS[status]}
+      {t(status)}
     </Badge>
   );
 }

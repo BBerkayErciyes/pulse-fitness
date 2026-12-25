@@ -2,6 +2,7 @@ import { appUrl } from "@/lib/app-url";
 import { startCheckout } from "@/lib/billing/checkout";
 import { isPlanKey, priceIdFor } from "@/lib/billing/plans";
 import { hasAllConsents } from "@/lib/legal/consents";
+import { toLocale } from "@/i18n/config";
 import { hitRateLimit } from "@/lib/rate-limit";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 
@@ -13,8 +14,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
   }
 
-  const body: unknown = await request.json().catch(() => null);
-  const plan = (body as { plan?: unknown } | null)?.plan;
+  const body = (await request.json().catch(() => null)) as { plan?: unknown; locale?: unknown } | null;
+  const plan = body?.plan;
   if (!isPlanKey(plan)) {
     return Response.json({ error: "invalid_plan" }, { status: 400, headers: NO_STORE });
   }
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await startCheckout({ user, priceId, appUrl: appUrl(request) });
+    const result = await startCheckout({ user, priceId, appUrl: appUrl(request), locale: toLocale(body?.locale) });
     if (!result.ok) {
       const status = result.error === "already_subscribed" ? 409 : 404;
       return Response.json({ error: result.error }, { status, headers: NO_STORE });

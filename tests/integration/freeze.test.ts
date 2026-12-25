@@ -28,7 +28,7 @@ describe("freeze", () => {
     expect((await stripeSubscription(m.stripeId)).status).toBe("trialing");
     // Stored as active: the member must not look like someone on a free trial.
     expect(await subscriptionRow(m.stripeId)).toMatchObject({ status: "active", currentPeriodEnd: new Date((before + 14 * 86_400) * 1000) });
-    expect(await checkAccessEligibility(m.user.id)).toEqual({ eligible: false, reason: "subscription_frozen" });
+    expect(await checkAccessEligibility(m.user.id)).toMatchObject({ eligible: false, reason: "subscription_frozen" });
     expect(await getRemainingFreezeDays(m.user.id)).toBe(16);
   });
 
@@ -70,7 +70,7 @@ describe("freeze", () => {
     const m = await newMember();
     await freeze(m.subscriptionId, 20);
     await rewind(m.subscriptionId, m.stripeId, 25 * 24);
-    expect(await freeze(m.subscriptionId, 11)).toEqual({ ok: false, message: "En fazla 10 gün dondurulabilir." });
+    expect(await freeze(m.subscriptionId, 11)).toEqual({ ok: false, message: { key: "freezeAtMost", vars: { count: 10 } } });
     expect(await freeze(m.subscriptionId, 10)).toMatchObject({ ok: true });
   });
 

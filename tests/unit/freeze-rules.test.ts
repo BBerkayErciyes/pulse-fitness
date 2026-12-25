@@ -74,7 +74,7 @@ describe("freezeBlocker", () => {
     ["set to cancel", { ...sub, cancelAtPeriodEnd: true }, null],
     ["at its renewal", { ...sub, currentPeriodEnd: now }, null],
     ["already frozen", sub, window(-1, 5)],
-  ])("refuses a subscription that is %s", (_, s, current) => expect(freezeBlocker(s, current, now)).toEqual(expect.any(String)));
+  ])("refuses a subscription that is %s", (_, s, current) => expect(freezeBlocker(s, current, now)).toEqual({ key: expect.any(String) }));
 });
 
 describe("freeze metadata", () => {

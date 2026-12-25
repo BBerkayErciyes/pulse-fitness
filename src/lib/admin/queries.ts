@@ -244,7 +244,7 @@ export async function getMemberName(userId: string) {
     .select({ firstName: users.firstName, lastName: users.lastName })
     .from(users)
     .where(eq(users.id, userId));
-  return row ? `${row.firstName} ${row.lastName}`.trim() || "İsimsiz üye" : null;
+  return row ? `${row.firstName} ${row.lastName}`.trim() : null;
 }
 
 /** Everything on the member page besides the row itself. */

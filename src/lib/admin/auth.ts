@@ -1,5 +1,5 @@
+import { redirectTo, redirectToLogin } from "@/i18n/server";
 import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { getDb } from "@/db";
@@ -42,15 +42,15 @@ export const getPanelUser = cache(async (): Promise<PanelUser | null | "signed-o
 /** Page gate for /admin: admins and front-desk staff. */
 export async function requireStaff(next = "/admin"): Promise<PanelUser> {
   const user = await getPanelUser();
-  if (user === "signed-out") redirect(`/login?next=${encodeURIComponent(next)}`);
-  if (!user) redirect("/dashboard");
+  if (user === "signed-out") return redirectToLogin(next);
+  if (!user) return redirectTo("/dashboard");
   return user;
 }
 
 /** Page gate for admin-only content (finance, subscription changes). */
 export async function requireAdmin(next = "/admin"): Promise<PanelUser> {
   const user = await requireStaff(next);
-  if (user.role !== "admin") redirect("/admin");
+  if (user.role !== "admin") return redirectTo("/admin");
   return user;
 }
 

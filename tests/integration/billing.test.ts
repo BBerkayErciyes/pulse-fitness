@@ -6,7 +6,7 @@ import { getStripe } from "@/lib/stripe";
 import { applySubscriptionChange } from "@/lib/subscriptions/stripe-actions";
 import { fakeStripe, newMember, newUser, sql, stripeSubscription, subscriptionRow } from "./helpers";
 
-const start = (user: { id: string; email: string }) => startCheckout({ user, priceId: "price_demo_monthly", appUrl: "http://localhost:3000" });
+const start = (user: { id: string; email: string }) => startCheckout({ user, priceId: "price_demo_monthly", appUrl: "http://localhost:3000", locale: "en" });
 const customerOf = async (id: string) => (await sql`SELECT stripe_customer_id AS c FROM public.users WHERE id = ${id}`)[0]!.c as string;
 const openSessions = async (customer: string) => (await fakeStripe("GET", `/v1/checkout/sessions?customer=${customer}&status=open`)).data;
 
@@ -24,7 +24,7 @@ describe("checkout", () => {
     const second = await start(user);
     const pay = (r: typeof first) =>
       fetch(r.ok ? r.url : "", { method: "POST", body: new URLSearchParams({ action: "pay" }), redirect: "manual" });
-    expect(await (await pay(first)).text()).toContain("artık geçerli değil");
+    expect(await (await pay(first)).text()).toContain("no longer valid");
     expect((await pay(second)).status).toBe(303);
     const subs = await fakeStripe("GET", `/v1/subscriptions?customer=${await customerOf(user.id)}&status=all`);
     expect(subs.data).toHaveLength(1);
@@ -63,7 +63,7 @@ describe("admin and member changes", () => {
 describe("account deletion", () => {
   it("cancels billing, removes personal data and keeps anonymous logs", async () => {
     const m = await newMember();
-    const [log] = await sql`INSERT INTO public.access_logs (user_id, granted, note) VALUES (${m.user.id}, true, 'dizi ağrıyor') RETURNING id`;
+    const [log] = await sql`INSERT INTO public.access_logs (user_id, granted, note) VALUES (${m.user.id}, true, 'sore knee') RETURNING id`;
     expect(await deleteAccount(m.user.id)).toEqual({ ok: true });
     expect((await stripeSubscription(m.stripeId)).status).toBe("canceled");
     const [left] = await sql`SELECT

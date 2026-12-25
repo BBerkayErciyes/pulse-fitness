@@ -1,14 +1,12 @@
-// Brand copy and the canonical origin, shared by metadata, the OG image,
-// robots.txt and the sitemap.
-export const SITE = {
-  name: "Pulse Fitness",
-  title: "Pulse Fitness · QR ile girişli modern spor salonu",
-  description:
-    "Pulse Fitness'ta sınırsız antrenman: aylık veya yıllık üyeliğini çevrimiçi başlat, telefonundaki QR kodla turnikeden saniyeler içinde geç.",
-  tagline: "Telefonunla gir, hemen antrenmana başla.",
-  locale: "tr_TR",
-  themeColor: "#e8452c",
-} as const;
+import type { Metadata } from "next";
+import { DEFAULT_LOCALE, LOCALES, localePath, type Locale } from "@/i18n/config";
+import { translator } from "@/i18n/translator";
+
+// Brand and canonical origin, shared by metadata, the OG image, robots.txt and
+// the sitemap.
+export const SITE = { name: "Pulse Fitness", themeColor: "#e8452c" } as const;
+
+const OG_LOCALES: Record<Locale, string> = { en: "en_GB", tr: "tr_TR" };
 
 /**
  * Canonical public origin (no trailing slash). APP_URL is read when metadata
@@ -18,15 +16,38 @@ export function siteUrl(): URL {
   return new URL(process.env.APP_URL || "http://localhost:3000");
 }
 
+/** The same page in every language, for hreflang. */
+export const languageUrls = (path: string): Record<string, string> => ({
+  ...Object.fromEntries(LOCALES.map((l) => [l, localePath(l, path)])),
+  "x-default": localePath(DEFAULT_LOCALE, path),
+});
+
+export const alternates = (locale: Locale, path: string): Metadata["alternates"] => ({
+  canonical: localePath(locale, path),
+  languages: languageUrls(path),
+});
+
 /**
- * Fields every page's openGraph must repeat: a page-level `openGraph` replaces
- * the layout's object instead of merging with it.
+ * Complete on purpose: a page-level `openGraph` replaces the layout's object
+ * instead of merging with it, and without `images` it drops the file-based
+ * image (app/[locale]/opengraph-image.tsx) too.
  */
-export const BASE_OPEN_GRAPH = {
-  type: "website",
-  siteName: SITE.name,
-  locale: SITE.locale,
-  // The app/opengraph-image.tsx route; listed explicitly because an override
-  // without `images` drops the file-based image too.
-  images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: `${SITE.name}: ${SITE.tagline}` }],
-};
+export function socialMetadata(locale: Locale, path: string, title: string, description: string): Pick<Metadata, "openGraph" | "twitter"> {
+  const t = translator(locale, "site");
+  return {
+    openGraph: {
+      type: "website",
+      siteName: SITE.name,
+      locale: OG_LOCALES[locale],
+      alternateLocale: LOCALES.filter((l) => l !== locale).map((l) => OG_LOCALES[l]),
+      images: [{ url: localePath(locale, "/opengraph-image"), width: 1200, height: 630, alt: `${SITE.name}: ${t("tagline")}` }],
+      title,
+      description,
+      url: localePath(locale, path),
+    },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
+
+/** Pages behind a login or without content of their own. */
+export const privatePage = (title: string): Metadata => ({ title, robots: { index: false, follow: false } });

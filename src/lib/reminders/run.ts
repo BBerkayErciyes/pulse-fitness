@@ -1,8 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { subscriptionReminders } from "@/db/schema";
+import { localePath, toLocale, type Locale } from "@/i18n/config";
 import { sendEmail } from "@/lib/email/resend";
 import { getPlanInfo } from "@/lib/subscriptions/dashboard";
+import { planLabel } from "@/lib/subscriptions/plan-label";
 import { renderReminder, type ReminderKind } from "./templates";
 
 export const REMINDER_LEAD_DAYS = 3;
@@ -21,6 +23,7 @@ interface Candidate {
   planId: string;
   firstName: string;
   email: string;
+  locale: Locale;
 }
 
 /**
@@ -42,6 +45,7 @@ export async function findReminderCandidates(): Promise<Candidate[]> {
     plan_id: string;
     first_name: string;
     email: string | null;
+    locale: string;
   }>(sql`
     WITH due AS (
       SELECT s.id, s.plan_id, s.user_id, s.current_period_end,
@@ -59,7 +63,7 @@ export async function findReminderCandidates(): Promise<Candidate[]> {
     SELECT due.id AS subscription_id, due.kind,
            extract(epoch FROM due.current_period_end)::float8 AS period_end_epoch,
            due.current_period_end::text AS period_end_raw, due.plan_id,
-           u.first_name, a.email
+           u.first_name, u.locale, a.email
     FROM due
     JOIN public.users u ON u.id = due.user_id
     JOIN auth.users a ON a.id = due.user_id
@@ -82,6 +86,7 @@ export async function findReminderCandidates(): Promise<Candidate[]> {
       planId: r.plan_id,
       firstName: r.first_name,
       email: r.email!,
+      locale: toLocale(r.locale),
     }));
 }
 
@@ -122,13 +127,13 @@ export async function runReminders({ dryRun, appUrl }: { dryRun: boolean; appUrl
       continue;
     }
 
-    const plan = await getPlanInfo(c.planId);
-    const email = renderReminder(c.kind, {
+    const plan = planLabel(c.locale, c.planId, await getPlanInfo(c.planId));
+    const email = renderReminder(c.kind, c.locale, {
       firstName: c.firstName,
       planName: plan.name,
       price: plan.price,
       periodEnd: c.periodEnd,
-      dashboardUrl: `${appUrl}/dashboard`,
+      dashboardUrl: `${appUrl}${localePath(c.locale, "/dashboard")}`,
     });
     const sent = await sendEmail({
       to: c.email,

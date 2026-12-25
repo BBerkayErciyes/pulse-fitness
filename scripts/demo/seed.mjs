@@ -20,7 +20,7 @@ const pick = (list) => list[Math.floor(random() * list.length)];
 
 const FIRST = ["Ayşe", "Mehmet", "Zeynep", "Emre", "Elif", "Can", "Deniz", "Burak", "Selin", "Kerem", "Ece", "Onur", "Derya", "Mert", "Nazlı", "Tolga"];
 const LAST = ["Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Yıldız", "Aydın", "Arslan", "Doğan", "Koç", "Kurt", "Özdemir"];
-const GATES = ["Ana giriş 1", "Ana giriş 2"];
+const GATES = ["Main entrance 1", "Main entrance 2"];
 
 const sql = connectLocal();
 try {
@@ -87,20 +87,20 @@ try {
     return { userId, canEnter: !["canceled", "overdue", "frozen"].includes(kind), joined };
   }
 
-  await member({ email: "admin", firstName: "Defne", lastName: "Yönetici", role: "admin", kind: "none", joined: -200 });
-  await member({ email: "personel", firstName: "Kaan", lastName: "Görevli", role: "staff", kind: "none", joined: -150 });
+  await member({ email: "admin", firstName: "Defne", lastName: "Admin", role: "admin", kind: "none", joined: -200 });
+  await member({ email: "staff", firstName: "Kaan", lastName: "Staff", role: "staff", kind: "none", joined: -150 });
   const members = [
-    await member({ email: "uye", firstName: "Ada", lastName: "Örnek", plan: "yearly", kind: "active", joined: -120 }),
-    await member({ email: "yeni", firstName: "Yağız", lastName: "Örnek", kind: "none", joined: -1 }),
-    await member({ email: "donuk", firstName: "Buse", lastName: "Örnek", plan: "yearly", kind: "frozen", joined: -100 }),
-    await member({ email: "geciken", firstName: "Cem", lastName: "Örnek", kind: "past_due", joined: -62 }),
-    await member({ email: "eski", firstName: "Pelin", lastName: "Örnek", kind: "canceled", joined: -90 }),
+    await member({ email: "member", firstName: "Ada", lastName: "Sample", plan: "yearly", kind: "active", joined: -120 }),
+    await member({ email: "new", firstName: "Mina", lastName: "Sample", kind: "none", joined: -1 }),
+    await member({ email: "frozen", firstName: "Buse", lastName: "Sample", plan: "yearly", kind: "frozen", joined: -100 }),
+    await member({ email: "past-due", firstName: "Cem", lastName: "Sample", kind: "past_due", joined: -62 }),
+    await member({ email: "canceled", firstName: "Pelin", lastName: "Sample", kind: "canceled", joined: -90 }),
   ];
   const KINDS = ["active", "active", "active", "active", "active", "active", "ending", "past_due", "overdue", "was_frozen", "canceled", "none"];
   for (let i = 0; i < 36; i++) {
     members.push(
       await member({
-        email: `uye${i + 1}`, firstName: pick(FIRST), lastName: pick(LAST),
+        email: `member${i + 1}`, firstName: pick(FIRST), lastName: pick(LAST),
         plan: random() < 0.35 ? "yearly" : "monthly", kind: KINDS[i % KINDS.length], joined: -Math.floor(20 + random() * 200),
       }),
     );

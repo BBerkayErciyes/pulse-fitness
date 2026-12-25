@@ -22,7 +22,7 @@ export const LEGAL_DOCUMENTS = [
 ].map(([, id, version]) => ({ id, version }));
 
 /** Creates a confirmed account that can sign in, with profile and consents. */
-export async function createUser(sql, { email, password, firstName = "Test", lastName = "Üye", phone = null, role = "member", createdAt = new Date(), consents = true }) {
+export async function createUser(sql, { email, password, firstName = "Test", lastName = "Member", phone = null, role = "member", createdAt = new Date(), consents = true, locale = "en" }) {
   const id = randomUUID();
   await sql.begin(async (tx) => {
     await tx`
@@ -32,7 +32,7 @@ export async function createUser(sql, { email, password, firstName = "Test", las
       VALUES ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated', ${email},
         extensions.crypt(${password}, extensions.gen_salt('bf', 6)), ${createdAt},
         '{"provider":"email","providers":["email"]}',
-        ${tx.json({ first_name: firstName, last_name: lastName, phone })}, ${createdAt}, ${createdAt}, '', '', '', '', '')`;
+        ${tx.json({ first_name: firstName, last_name: lastName, phone, locale })}, ${createdAt}, ${createdAt}, '', '', '', '', '')`;
     await tx`
       INSERT INTO auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
       VALUES (${id}, ${id}, ${tx.json({ sub: id, email, email_verified: true })}, 'email', ${createdAt}, ${createdAt})`;

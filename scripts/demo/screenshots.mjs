@@ -3,20 +3,26 @@
 // writes one picture per page.
 //   npm run demo -- --production      (in another terminal)
 //   npm run screenshots               pictures for the README -> docs/screenshots
-//   npm run screenshots -- --all DIR  every page, size and theme
+//   npm run screenshots -- --all DIR [tr]  every page, size and theme, in English or Turkish
 import { mkdirSync } from "node:fs";
 import { chromium, devices } from "@playwright/test";
 import { connectLocal } from "../lib/local.mjs";
 
 const all = process.argv.indexOf("--all");
+const lang = all > 0 && process.argv[all + 2] === "tr" ? "tr" : "en";
+/** Texts the steps below look for, taken from the pages themselves. */
+const T = {
+  en: { email: "E-mail", password: "Password", login: "Log in", qr: "Create entry QR code", qrLabel: "Entry QR code", skip: "Wait 5 minutes", skipped: "moved back", create: "Create QR code", scan: "Scan", gate: /Gate (opened|closed)/ },
+  tr: { email: "E-posta", password: "Şifre", login: "Giriş yap", qr: "Giriş için QR kod oluştur", qrLabel: "Giriş QR kodu", skip: "5 dakika bekle", skipped: "geriye alındı", create: "QR kod oluştur", scan: "Okut", gate: /Kapı (açıldı|kapalı)/ },
+}[lang];
 const OUT = all > 0 ? process.argv[all + 1] : "docs/screenshots";
 const BASE = process.env.APP_URL;
 const PASSWORD = "demo-pulse-2026";
 mkdirSync(OUT, { recursive: true });
 
 const sql = connectLocal({ max: 1 });
-const [ada] = await sql`SELECT id FROM auth.users WHERE email = 'uye@demo.example.com'`;
-const [buse] = await sql`SELECT id FROM auth.users WHERE email = 'donuk@demo.example.com'`;
+const [ada] = await sql`SELECT id FROM auth.users WHERE email = 'member@demo.example.com'`;
+const [buse] = await sql`SELECT id FROM auth.users WHERE email = 'frozen@demo.example.com'`;
 await sql.end();
 if (!ada || !buse) throw new Error("No demo data. Start the demo first.");
 
@@ -28,24 +34,24 @@ const PAGES = {
     ["login", "/login"],
     ["signup", "/signup"],
     ["forgot-password", "/forgot-password"],
-    ["legal-sales", "/legal/mesafeli-satis"],
-    ["legal-privacy", "/legal/kvkk"],
-    ["legal-health", "/legal/saglik-beyani"],
-    ["not-found", "/yok-boyle-bir-sayfa", { status: 404 }],
+    ["legal-sales", "/legal/distance-sales"],
+    ["legal-privacy", "/legal/privacy"],
+    ["legal-health", "/legal/health-declaration"],
+    ["not-found", "/no-such-page", { status: 404 }],
     ["simulator", "/simulator", { docs: [["desktop", "light"]], act: simulate }],
   ],
-  uye: [
+  member: [
     ["dashboard", "/dashboard"],
     ["dashboard-qr", "/dashboard", { docs: [["mobile", "light"], ["mobile", "dark"]], act: qr }],
     ["profile", "/dashboard/profile"],
     ["invoices", "/dashboard/invoices"],
     ["consents", "/dashboard/consents"],
   ],
-  donuk: [["dashboard-frozen", "/dashboard", { docs: [["mobile", "light"]] }]],
-  geciken: [["dashboard-past-due", "/dashboard"]],
-  eski: [["dashboard-canceled", "/dashboard"]],
-  yeni: [["dashboard-new", "/dashboard"]],
-  personel: [["staff-members", "/admin"], ["staff-member", `/admin/members/${ada.id}`]],
+  frozen: [["dashboard-frozen", "/dashboard", { docs: [["mobile", "light"]] }]],
+  "past-due": [["dashboard-past-due", "/dashboard"]],
+  canceled: [["dashboard-canceled", "/dashboard"]],
+  new: [["dashboard-new", "/dashboard"]],
+  staff: [["staff-members", "/admin"], ["staff-member", `/admin/members/${ada.id}`]],
   admin: [
     ["admin-members", "/admin", { docs: [["desktop", "light"], ["desktop", "dark"]] }],
     ["admin-member", `/admin/members/${ada.id}`],
@@ -58,17 +64,18 @@ const PAGES = {
 const SIZES = { desktop: { viewport: { width: 1280, height: 860 } }, mobile: { ...devices["Pixel 7"], viewport: { width: 375, height: 780 } } };
 
 async function qr(page) {
-  await page.getByRole("button", { name: "QR Üret" }).click();
-  await page.getByLabel("Giriş QR kodu").waitFor();
+  await page.getByRole("button", { name: T.qr }).click();
+  await page.getByLabel(T.qrLabel).waitFor();
 }
 async function simulate(page) {
-  await page.getByRole("button", { name: "5 dakika bekle" }).click();
-  await page.getByText("geriye alındı").waitFor();
-  await page.getByRole("button", { name: /QR üret/ }).click();
-  await page.getByRole("button", { name: "Okut" }).click();
-  await page.getByText(/Kapı (açıldı|kapalı)/).waitFor();
+  await page.getByRole("button", { name: T.skip }).click();
+  await page.getByText(T.skipped).waitFor();
+  await page.getByRole("button", { name: T.create }).click();
+  await page.getByRole("button", { name: T.scan }).click();
+  await page.getByText(T.gate).waitFor();
 }
 
+const url = (path) => (lang === "tr" ? `/tr${path === "/" ? "" : path}` : path);
 const problems = [];
 let pictures = 0;
 const browser = await chromium.launch();
@@ -76,13 +83,13 @@ const browser = await chromium.launch();
 async function visit(user, size, theme) {
   const wanted = PAGES[user].filter(([, , o]) => all > 0 || o?.docs?.some(([s, t]) => s === size && t === theme));
   if (wanted.length === 0) return;
-  const context = await browser.newContext({ ...SIZES[size], colorScheme: theme, locale: "tr-TR", timezoneId: "Europe/Istanbul", baseURL: BASE });
+  const context = await browser.newContext({ ...SIZES[size], colorScheme: theme, locale: lang === "tr" ? "tr-TR" : "en-GB", timezoneId: "Europe/Istanbul", baseURL: BASE });
   const page = await context.newPage();
   if (user !== "guest") {
-    await page.goto("/login");
-    await page.getByLabel("E-posta").fill(`${user}@demo.example.com`);
-    await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Giriş yap" }).click();
+    await page.goto(url("/login"));
+    await page.getByLabel(T.email).fill(`${user}@demo.example.com`);
+    await page.getByLabel(T.password, { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: T.login }).click();
     await page.waitForURL("**/dashboard");
   }
   let where = "";
@@ -92,7 +99,7 @@ async function visit(user, size, theme) {
   for (const [name, path, options = {}] of wanted) {
     where = "";
     const label = `${name}-${size}-${theme}`;
-    const response = await page.goto(path, { waitUntil: "networkidle" });
+    const response = await page.goto(url(path), { waitUntil: "networkidle" });
     where = label;
     if (response.status() !== (options.status ?? 200)) report(`status ${response.status()}`);
     try {

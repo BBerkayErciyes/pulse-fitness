@@ -70,6 +70,9 @@ async function main() {
     return html;
   };
 
+  // Go template, like the bodies: `locale` is in the user metadata.
+  const subject = (tr, en) => `{{ if eq .Data.locale "tr" }}${tr}{{ else }}${en}{{ end }}`;
+
   const payload = {
     // Resend SMTP: https://resend.com/docs/send-with-smtp
     smtp_host: "smtp.resend.com",
@@ -78,11 +81,11 @@ async function main() {
     smtp_pass: resendKey,
     smtp_admin_email: fromAddress,
     smtp_sender_name: process.env.EMAIL_FROM_NAME || "Pulse Fitness",
-    mailer_subjects_recovery: "Pulse Fitness şifre sıfırlama",
+    mailer_subjects_recovery: subject("Pulse Fitness şifre sıfırlama", "Reset your Pulse Fitness password"),
     mailer_templates_recovery_content: await template("recovery"),
-    mailer_subjects_confirmation: "Pulse Fitness hesabını doğrula",
+    mailer_subjects_confirmation: subject("Pulse Fitness hesabını doğrula", "Confirm your Pulse Fitness account"),
     mailer_templates_confirmation_content: await template("confirmation"),
-    mailer_subjects_email_change: "Pulse Fitness e-posta değişikliği",
+    mailer_subjects_email_change: subject("Pulse Fitness e-posta değişikliği", "Confirm your new Pulse Fitness e-mail address"),
     mailer_templates_email_change_content: await template("email_change"),
     // Both the old and the new address must confirm.
     mailer_secure_email_change_enabled: true,

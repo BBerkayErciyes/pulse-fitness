@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { getDb, type Tx } from "@/db";
 import { lockBilling } from "@/db/locks";
 import { subscriptions, users } from "@/db/schema";
+import { localePath, type Locale } from "@/i18n/config";
 import { getStripe, isMissingInStripe } from "@/lib/stripe";
 import { refreshSubscription } from "@/lib/subscriptions/stripe-sync";
 
@@ -11,6 +12,7 @@ export interface CheckoutInput {
   priceId: string;
   appUrl: string;
   customerId: string;
+  locale: Locale;
 }
 
 /**
@@ -28,9 +30,9 @@ export function buildCheckoutSessionParams(input: CheckoutInput): Stripe.Checkou
     metadata: { user_id: input.userId },
     customer: input.customerId,
     allow_promotion_codes: true,
-    locale: "tr",
-    success_url: `${input.appUrl}/dashboard?success=true`,
-    cancel_url: `${input.appUrl}/dashboard?canceled=true`,
+    locale: input.locale,
+    success_url: `${input.appUrl}${localePath(input.locale, "/dashboard")}?success=true`,
+    cancel_url: `${input.appUrl}${localePath(input.locale, "/dashboard")}?canceled=true`,
   };
 }
 
@@ -103,6 +105,7 @@ export async function startCheckout(input: {
   user: { id: string; email: string | null };
   priceId: string;
   appUrl: string;
+  locale: Locale;
 }): Promise<CheckoutResult> {
   return getDb().transaction(async (tx) => {
     await lockBilling(tx, input.user.id);
@@ -126,7 +129,9 @@ export async function startCheckout(input: {
     }
 
     const session = await getStripe().checkout.sessions.create(
-      buildCheckoutSessionParams({ userId: input.user.id, priceId: input.priceId, appUrl: input.appUrl, customerId }),
+      buildCheckoutSessionParams({
+        userId: input.user.id, priceId: input.priceId, appUrl: input.appUrl, locale: input.locale, customerId,
+      }),
     );
     if (!session.url) throw new Error(`Checkout session ${session.id} has no url`);
     return { ok: true, url: session.url };
