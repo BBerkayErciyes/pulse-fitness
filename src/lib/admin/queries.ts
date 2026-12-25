@@ -55,13 +55,16 @@ const startOfToday = sql`(date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul'
 // ended one — the same rule the member dashboard uses.
 function currentSubscriptions() {
   const freeze = latestFreezeJoin(getDb());
+  // The app's clock, because the app also sets frozen_from. With the database's
+  // now(), a small clock difference shows a fresh freeze as not started.
+  const now = sql`${new Date().toISOString()}::timestamptz`;
   return getDb()
     .selectDistinctOn([subscriptions.userId], {
       id: subscriptions.id,
       userId: subscriptions.userId,
       status: subscriptions.status,
       displayStatus: sql<DisplayStatus>`CASE
-        WHEN ${subscriptions.status} = 'active' AND ${freeze.frozenFrom} <= now() AND now() < ${freeze.frozenUntil} THEN 'frozen'
+        WHEN ${subscriptions.status} = 'active' AND ${freeze.frozenFrom} <= ${now} AND ${now} < ${freeze.frozenUntil} THEN 'frozen'
         ELSE ${subscriptions.status}::text END`.as("display_status"),
       frozenFrom: freeze.frozenFrom,
       frozenUntil: freeze.frozenUntil,

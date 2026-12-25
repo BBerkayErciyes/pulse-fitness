@@ -15,7 +15,7 @@ import {
   type FreezeRecord,
 } from "./freeze-rules";
 import type { ActionResult } from "./stripe-actions";
-import { PermanentSyncError, refreshSubscription, syncStripeSubscription } from "./stripe-sync";
+import { endsWithPeriod, PermanentSyncError, refreshSubscription, syncStripeSubscription } from "./stripe-sync";
 
 // How a freeze works (docs/adr/0002-freeze-with-trial-end.md):
 //  - entry is refused while now is inside [frozen_from, frozen_until);
@@ -125,9 +125,19 @@ export async function freezeSubscription(input: {
     );
   }
 
+  const dropPending = () =>
+    getDb()
+      .delete(subscriptionFreezes)
+      .where(and(eq(subscriptionFreezes.id, freeze.id), eq(subscriptionFreezes.status, "pending")));
+
   try {
-    await getDb().transaction(async (tx) => {
+    const applied = await getDb().transaction(async (tx) => {
       await lockSubscription(tx, stripeId);
+      // If the subscription renewed since the first step, the planned date
+      // would cut the period that was just paid for.
+      const current = await getStripe().subscriptions.retrieve(stripeId);
+      const periodEnd = current.items.data[0]?.current_period_end;
+      if (periodEnd !== seconds(freeze.basePeriodEnd) || endsWithPeriod(current, periodEnd)) return false;
       const sub = await getStripe().subscriptions.update(
         stripeId,
         {
@@ -138,14 +148,17 @@ export async function freezeSubscription(input: {
         { idempotencyKey: `freeze-${freeze.id}` },
       );
       await syncStripeSubscription(tx, sub);
+      return true;
     });
+    if (!applied) {
+      await dropPending();
+      return fail("Üyeliğin bu sırada değişti. Sayfayı yenileyip tekrar dene.");
+    }
     return { ok: true, message: `Üyelik ${days} gün donduruldu.` };
   } catch (err) {
     console.error(`[freeze] ${freeze.id} on ${stripeId} failed:`, err instanceof Error ? err.message : err);
     if (err instanceof Stripe.errors.StripeInvalidRequestError) {
-      await getDb()
-        .delete(subscriptionFreezes)
-        .where(and(eq(subscriptionFreezes.id, freeze.id), eq(subscriptionFreezes.status, "pending")));
+      await dropPending();
       return fail("Stripe bu işlemi reddetti. Üyelik dondurulmadı.");
     }
     // Unknown outcome: keep the pending row until Stripe tells us.

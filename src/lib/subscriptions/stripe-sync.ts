@@ -17,7 +17,6 @@ export class PermanentSyncError extends Error {
   }
 }
 
-
 /**
  * Maps a Stripe subscription to our status enum. Returns null for `incomplete`
  * (first payment still pending) — such subscriptions are not stored yet.

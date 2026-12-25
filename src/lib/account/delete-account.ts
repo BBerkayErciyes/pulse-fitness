@@ -1,7 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { lockBilling } from "@/db/locks";
-import { users } from "@/db/schema";
+import { subscriptions, users } from "@/db/schema";
 import { expireOpenSessions, liveStripeSubscriptionIds } from "@/lib/billing/checkout";
 import { getStripe, isMissingInStripe } from "@/lib/stripe";
 
@@ -27,18 +27,18 @@ export async function deleteAccount(userId: string): Promise<DeleteAccountResult
     // Would leave the gym without an admin; the role has to be removed first.
     if (user.role !== "member") return { ok: false, reason: "staff_account" };
 
-    if (user.stripeCustomerId) {
-      try {
-        await expireOpenSessions(user.stripeCustomerId);
-        for (const id of await liveStripeSubscriptionIds(user.stripeCustomerId)) {
-          await getStripe().subscriptions.cancel(id, { cancellation_details: { comment: "Account deleted by the member" } });
-        }
-      } catch (err) {
-        if (!isMissingInStripe(err)) {
-          console.error(`[account] could not cancel billing of ${userId}:`, err instanceof Error ? err.message : err);
-          return { ok: false, reason: "billing_failed" };
-        }
-      }
+    try {
+      // Our own rows too: a subscription created in the Stripe Dashboard may
+      // belong to another customer object.
+      const known = await tx
+        .select({ id: subscriptions.stripeSubscriptionId })
+        .from(subscriptions)
+        .where(and(eq(subscriptions.userId, userId), ne(subscriptions.status, "canceled")));
+      const live = user.stripeCustomerId ? await liveAtStripe(user.stripeCustomerId) : [];
+      for (const id of new Set([...known.map((s) => s.id), ...live])) await cancelIfPresent(id);
+    } catch (err) {
+      console.error(`[account] could not cancel billing of ${userId}:`, err instanceof Error ? err.message : err);
+      return { ok: false, reason: "billing_failed" };
     }
 
     // Free-text remarks about the member would survive the anonymous log rows.
@@ -46,4 +46,23 @@ export async function deleteAccount(userId: string): Promise<DeleteAccountResult
     await tx.execute(sql`DELETE FROM auth.users WHERE id = ${userId}`);
     return { ok: true };
   });
+}
+
+/** Closes open payment pages, then lists what is still running. */
+async function liveAtStripe(customerId: string): Promise<string[]> {
+  try {
+    await expireOpenSessions(customerId);
+    return await liveStripeSubscriptionIds(customerId);
+  } catch (err) {
+    if (isMissingInStripe(err)) return []; // no such customer
+    throw err;
+  }
+}
+
+async function cancelIfPresent(subscriptionId: string) {
+  try {
+    await getStripe().subscriptions.cancel(subscriptionId, { cancellation_details: { comment: "Account deleted by the member" } });
+  } catch (err) {
+    if (!isMissingInStripe(err)) throw err; // already ended is fine
+  }
 }

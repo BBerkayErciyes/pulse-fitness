@@ -76,6 +76,14 @@ describe("account deletion", () => {
     await sql`DELETE FROM public.access_logs WHERE id = ${log!.id}`;
   });
 
+  it("also cancels a subscription that belongs to another Stripe customer", async () => {
+    const m = await newMember();
+    const other = await fakeStripe("POST", "/v1/customers");
+    await sql`UPDATE public.users SET stripe_customer_id = ${other.id} WHERE id = ${m.user.id}`;
+    expect(await deleteAccount(m.user.id)).toEqual({ ok: true });
+    expect((await stripeSubscription(m.stripeId)).status).toBe("canceled");
+  });
+
   it("deletes nothing when Stripe does not confirm the cancellation", async () => {
     const m = await newMember();
     const spy = vi.spyOn(getStripe().subscriptions, "cancel").mockRejectedValueOnce(new Error("network"));

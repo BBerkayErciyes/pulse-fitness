@@ -62,11 +62,12 @@ const REAUTH_ERRORS: Record<Exclude<ReauthResult, "ok">, string> = {
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** The signed-in member, after checking the password typed into the form. */
 type Member = {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   user: { id: string; email: string };
 };
+
+/** The signed-in member, after checking the password typed into the form. */
 async function reauthenticatedMember(formData: FormData): Promise<Member | { error: SecurityFormState }> {
   const supabase = await createSupabaseServerClient();
   // getUser() asks the auth server, so the address is current even if the JWT is older.

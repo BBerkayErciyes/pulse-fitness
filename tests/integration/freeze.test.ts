@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { checkAccessEligibility } from "@/lib/access/eligibility";
+import { listMembers } from "@/lib/admin/queries";
 import { getStripe } from "@/lib/stripe";
 import { freezeSubscription, getRemainingFreezeDays, latestFreeze, unfreezeSubscription } from "@/lib/subscriptions/freeze";
 import { DAY, deliver, fakeStripe, newMember, sql, stripeSubscription, subscriptionRow, unix } from "./helpers";
@@ -29,6 +30,18 @@ describe("freeze", () => {
     expect(await subscriptionRow(m.stripeId)).toMatchObject({ status: "active", currentPeriodEnd: new Date((before + 14 * 86_400) * 1000) });
     expect(await checkAccessEligibility(m.user.id)).toEqual({ eligible: false, reason: "subscription_frozen" });
     expect(await getRemainingFreezeDays(m.user.id)).toBe(16);
+  });
+
+  it("shows the member as frozen by the same clock that started the freeze", async () => {
+    const m = await newMember();
+    // An app server whose clock is an hour ahead of the database.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3_600_000 });
+    try {
+      expect(await freeze(m.subscriptionId, 7)).toMatchObject({ ok: true });
+      expect((await listMembers({ id: m.user.id })).rows[0]).toMatchObject({ displayStatus: "frozen" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lets the member in again by itself when the freeze is over", async () => {
@@ -100,6 +113,21 @@ describe("freeze", () => {
     await unfreezeSubscription(m.subscriptionId);
     expect(await periodEnd(m.stripeId)).toBe(moved);
     expect(await checkAccessEligibility(m.user.id)).toMatchObject({ eligible: true });
+  });
+
+  it("does not touch a period that was paid while the freeze was being prepared", async () => {
+    const m = await newMember();
+    const real = getStripe().subscriptions.retrieve.bind(getStripe().subscriptions);
+    const spy = vi.spyOn(getStripe().subscriptions, "retrieve").mockImplementationOnce(async (...args) => {
+      const before = await real(...(args as [string]));
+      await fakeStripe("POST", `/test/subscriptions/${m.stripeId}/advance`);
+      return before;
+    });
+    expect(await freeze(m.subscriptionId, 10)).toMatchObject({ ok: false });
+    spy.mockRestore();
+    const sub = await stripeSubscription(m.stripeId);
+    expect(sub).toMatchObject({ status: "active", trial_end: null });
+    expect(await getRemainingFreezeDays(m.user.id)).toBe(30);
   });
 
   it("gives the quota back when Stripe rejects the freeze", async () => {
