@@ -11,8 +11,17 @@ export const metadata: Metadata = {
 };
 
 async function LoginFormWithRedirect({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
-  const { next, error } = await searchParams;
-  return <LoginForm next={safeNextPath(next)} linkInvalid={error === "link_invalid"} />;
+  const { next, error, deleted } = await searchParams;
+  return (
+    <>
+      {deleted === "1" && (
+        <p role="status" className="rounded-xl bg-muted p-4 text-center text-sm">
+          Hesabın silindi, aboneliğin iptal edildi.
+        </p>
+      )}
+      <LoginForm next={safeNextPath(next)} linkInvalid={error === "link_invalid"} />
+    </>
+  );
 }
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {

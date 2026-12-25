@@ -15,13 +15,14 @@ import {
   type AccessResultFilter,
 } from "@/lib/admin/queries";
 import { ADMIN_ACCESS_REASON_LABELS } from "@/lib/subscriptions/labels";
+import { isUuid } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
+import { ExportLink } from "../export-link";
 import { firstParam, formatDateTime, fullName } from "../format";
 import { Pagination } from "../pagination";
 
 export const metadata: Metadata = { title: "Yönetim · Geçiş Kayıtları", robots: { index: false, follow: false } };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const RESULT_TABS: { value: AccessResultFilter | null; label: string }[] = [
   { value: null, label: "Tümü" },
@@ -53,11 +54,11 @@ export default function AccessLogsPage({ searchParams }: PageProps<"/admin/acces
 }
 
 async function AccessLogs({ searchParams }: Pick<PageProps<"/admin/access-logs">, "searchParams">) {
-  await requireStaff("/admin/access-logs");
+  const viewer = await requireStaff("/admin/access-logs");
   const params = await searchParams;
   const result = parseResultFilter(firstParam(params.result));
   const member = firstParam(params.member);
-  const userId = member && UUID_RE.test(member) ? member : null;
+  const userId = isUuid(member) ? member : null;
   const page = parsePage(firstParam(params.page));
 
   const [{ rows, total }, memberName] = await Promise.all([
@@ -101,6 +102,9 @@ async function AccessLogs({ searchParams }: Pick<PageProps<"/admin/access-logs">
           </Link>
         )}
         <p className="ml-auto text-sm text-muted-foreground tabular-nums">{total} kayıt</p>
+        {viewer.role === "admin" && (
+          <ExportLink path="/admin/export/access-logs" params={{ result, member: userId }} />
+        )}
       </div>
 
       {rows.length === 0 ? (
@@ -125,7 +129,7 @@ async function AccessLogs({ searchParams }: Pick<PageProps<"/admin/access-logs">
                   <td className="py-2.5 pr-4">
                     {log.userId ? (
                       <Link
-                        href={`/admin/access-logs?member=${log.userId}`}
+                        href={`/admin/members/${log.userId}`}
                         className="font-medium underline-offset-4 hover:underline"
                       >
                         {log.firstName === null ? "Silinmiş üye" : fullName(log.firstName, log.lastName)}

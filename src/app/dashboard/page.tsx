@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,6 +33,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <BrandLogo />
           <div className="flex items-center gap-1">
+            <ThemeToggle />
             <Link
               href="/dashboard/profile"
               className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-muted-foreground")}

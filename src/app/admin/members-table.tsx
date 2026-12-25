@@ -3,30 +3,13 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { evaluateAccess } from "@/lib/access/rules";
 import type { PanelRole } from "@/lib/admin/auth";
 import type { AdminMemberRow } from "@/lib/admin/queries";
-import { toFreezeWindow } from "@/lib/subscriptions/freeze-query";
 import { getPlanInfo } from "@/lib/subscriptions/dashboard";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, fullName } from "./format";
+import { canEnterNow, requestTime } from "./can-enter";
 import { MemberActions } from "./member-actions";
-
-const requestTime = () => new Date();
-
-function canEnterNow(m: AdminMemberRow, now: Date) {
-  if (!m.status || !m.currentPeriodEnd) return false;
-  return evaluateAccess(
-    {
-      status: m.status,
-      currentPeriodEnd: m.currentPeriodEnd,
-      cancelAtPeriodEnd: m.cancelAtPeriodEnd ?? false,
-      pastDueSince: m.pastDueSince,
-      freeze: toFreezeWindow(m),
-    },
-    now,
-  ).allowed;
-}
 
 export async function MembersTable({ rows, viewerRole }: { rows: AdminMemberRow[]; viewerRole: PanelRole }) {
   if (rows.length === 0) {
@@ -61,7 +44,9 @@ export async function MembersTable({ rows, viewerRole }: { rows: AdminMemberRow[
             <tr key={m.id} className="align-middle">
               <td className="py-3 pr-4">
                 <div className="flex items-center gap-2 font-medium">
-                  {fullName(m.firstName, m.lastName)}
+                  <Link href={`/admin/members/${m.id}`} className="underline-offset-4 hover:underline">
+                    {fullName(m.firstName, m.lastName)}
+                  </Link>
                   {m.role !== "member" && (
                     <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
                       {m.role === "admin" ? "Admin" : "Personel"}

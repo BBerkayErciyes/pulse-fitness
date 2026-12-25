@@ -108,7 +108,7 @@ export function SubscriptionCard({
               {canSelfFreeze ? (
                 <UnfreezeButton />
               ) : (
-                <p className="text-muted-foreground">Erken açtırmak için salon görevlisine başvur.</p>
+                plan.found && <p className="text-muted-foreground">Erken açtırmak için salon görevlisine başvur.</p>
               )}
             </div>
           </div>
@@ -154,6 +154,12 @@ export function SubscriptionCard({
           </p>
         )}
 
+        {!plan.found && isLive && (
+          <p className="text-sm text-muted-foreground">
+            Paket bilgin şu an okunamadı; dondurma gibi işlemler kısa süre sonra yeniden görünür.
+          </p>
+        )}
+
         {canSelfFreeze && status === "active" && !frozen && !cancelAtPeriodEnd && (
           <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
@@ -165,14 +171,15 @@ export function SubscriptionCard({
           </div>
         )}
 
-        {isLive && (
-          <div className="border-t pt-4">
-            <ManageBillingButton emphasized={status === "past_due"} />
-            <p className="mt-2 text-xs text-muted-foreground">
-              Kartını güncelle, faturalarını gör veya üyeliğini iptal et.
-            </p>
-          </div>
-        )}
+        <div className="space-y-2 border-t pt-4">
+          {isLive && <ManageBillingButton emphasized={status === "past_due"} />}
+          <p className="text-xs text-muted-foreground">
+            {isLive && "Kartını güncelle veya üyeliğini iptal et. "}
+            <Link href="/dashboard/invoices" className="font-medium text-primary underline-offset-4 hover:underline">
+              Faturalarım
+            </Link>
+          </p>
+        </div>
       </CardContent>
     </Card>
   );

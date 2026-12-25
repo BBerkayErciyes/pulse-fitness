@@ -14,10 +14,27 @@ import { users } from "@/db/schema";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { ProfileForm } from "./profile-form";
+import { DeleteAccountForm, EmailForm, PasswordForm } from "./security-forms";
 
 export const metadata: Metadata = { title: "Profil Ayarları", robots: { index: false, follow: false } };
 
-export default function ProfilePage() {
+const EMAIL_CHANGE_NOTICES: Record<string, { ok: boolean; text: string }> = {
+  done: { ok: true, text: "E-posta adresin değiştirildi." },
+  half: { ok: true, text: "Bu adres onaylandı. Değişikliğin tamamlanması için diğer adrese gelen bağlantıyı da onayla." },
+  error: { ok: false, text: "Onay bağlantısı geçersiz ya da süresi dolmuş. Değişikliği yeniden başlat." },
+};
+
+async function EmailChangeNotice({ searchParams }: Pick<PageProps<"/dashboard/profile">, "searchParams">) {
+  const notice = EMAIL_CHANGE_NOTICES[String((await searchParams).email_change)];
+  if (!notice) return null;
+  return (
+    <p role="status" className={cn("rounded-xl p-4 text-sm", notice.ok ? "bg-success/15" : "bg-destructive/10")}>
+      {notice.text}
+    </p>
+  );
+}
+
+export default function ProfilePage({ searchParams }: PageProps<"/dashboard/profile">) {
   return (
     <div className="flex flex-1 flex-col bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
@@ -34,6 +51,9 @@ export default function ProfilePage() {
           <h1 className="text-2xl font-semibold tracking-tight">Profil ayarları</h1>
           <p className="text-sm text-muted-foreground">Kişisel bilgilerini güncel tut.</p>
         </section>
+        <Suspense>
+          <EmailChangeNotice searchParams={searchParams} />
+        </Suspense>
         <Card>
           <CardHeader>
             <CardTitle>Kişisel bilgiler</CardTitle>
@@ -43,6 +63,36 @@ export default function ProfilePage() {
             <Suspense fallback={<FormSkeleton />}>
               <Profile />
             </Suspense>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>E-posta adresi</CardTitle>
+            <CardDescription>Güvenliğin için hem eski hem yeni adresini onaylaman gerekir.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <EmailForm />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Şifre</CardTitle>
+            <CardDescription>Değiştirdiğinde diğer cihazlardaki oturumların kapanır.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PasswordForm />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Hesabı sil</CardTitle>
+            <CardDescription>
+              Profilin, onayların ve üyelik geçmişin silinir; geçiş kayıtların kimliğinden arındırılır. Faturaların, yasal
+              saklama süresi boyunca ödeme sağlayıcısında kalır.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DeleteAccountForm />
           </CardContent>
         </Card>
       </main>

@@ -1,6 +1,6 @@
--- RLS + signup trigger smoke test. Runs in a transaction and ROLLS BACK, so it
--- leaves no data behind. Paste into the Supabase SQL Editor or run
--- `node scripts/run-sql.mjs scripts/test-rls.sql`. Any failure raises an exception.
+-- RLS, column privilege and signup trigger tests. Runs in a transaction and
+-- ROLLS BACK, so it leaves no data behind. Run with `npm run test:rls` against
+-- the local Supabase stack. Any failure raises an exception.
 BEGIN;
 
 -- Fixtures (as postgres): two members and one admin, created through auth.users
@@ -44,6 +44,45 @@ INSERT INTO public.subscriptions (user_id, stripe_subscription_id, plan_id, curr
 INSERT INTO public.access_logs (user_id, granted, reason) VALUES
   ('00000000-0000-0000-0000-00000000000a', true, null),
   ('00000000-0000-0000-0000-00000000000b', false, 'no_subscription');
+
+INSERT INTO public.subscription_freezes (subscription_id, user_id, status, requested_days, frozen_from, frozen_until, base_period_end)
+SELECT id, user_id, 'applied', 7, now(), now() + interval '7 days', current_period_end
+FROM public.subscriptions WHERE stripe_subscription_id IN ('sub_test_a', 'sub_test_b');
+
+DO $$
+DECLARE bad text;
+BEGIN
+  -- Every table in public must have RLS on, also ones added later.
+  SELECT string_agg(relname, ', ') INTO bad FROM pg_class
+  WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relrowsecurity;
+  IF bad IS NOT NULL THEN RAISE EXCEPTION 'RLS is off on: %', bad; END IF;
+
+  -- Column privileges: these must stay invisible to every signed-in client.
+  SELECT string_agg(t || '.' || c, ', ') INTO bad FROM (VALUES
+    ('users', 'stripe_customer_id'), ('subscriptions', 'stripe_subscription_id'),
+    ('access_logs', 'note'), ('access_logs', 'actor_id'), ('access_logs', 'token_id'),
+    ('user_consents', 'ip_address'), ('user_consents', 'user_agent'),
+    ('subscription_freezes', 'created_by')) AS v(t, c)
+  WHERE has_column_privilege('authenticated', 'public.' || t, c, 'SELECT');
+  IF bad IS NOT NULL THEN RAISE EXCEPTION 'authenticated can read: %', bad; END IF;
+
+  -- anon has no business in any table.
+  SELECT string_agg(relname, ', ') INTO bad FROM pg_class
+  WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v')
+    AND has_any_column_privilege('anon', oid, 'SELECT, INSERT, UPDATE');
+  IF bad IS NOT NULL THEN RAISE EXCEPTION 'anon has privileges on: %', bad; END IF;
+END $$;
+
+-- A table created later must not be readable by API clients by accident.
+CREATE TABLE public.rls_probe (id int);
+DO $$
+BEGIN
+  IF has_table_privilege('authenticated', 'public.rls_probe', 'SELECT')
+     OR has_table_privilege('anon', 'public.rls_probe', 'SELECT') THEN
+    RAISE EXCEPTION 'new tables are exposed to API clients by default';
+  END IF;
+END $$;
+DROP TABLE public.rls_probe;
 
 -- Simulate a future over-broad grant: the role guard trigger must still refuse.
 -- (Rolled back with everything else.)
@@ -91,6 +130,40 @@ BEGIN
     INSERT INTO public.user_consents (user_id, document, version) VALUES ('00000000-0000-0000-0000-00000000000a', 'kvkk', 'forged');
     RAISE EXCEPTION 'member can write consents directly';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF (SELECT count(*) FROM public.subscription_freezes) <> 1 THEN
+    RAISE EXCEPTION 'member sees other freezes';
+  END IF;
+  BEGIN
+    UPDATE public.subscription_freezes SET frozen_until = now();
+    RAISE EXCEPTION 'member can change a freeze';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM note FROM public.access_logs;
+    RAISE EXCEPTION 'member can read staff notes';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM 1 FROM public.gate_devices;
+    RAISE EXCEPTION 'member can read gate_devices';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM 1 FROM public.rate_limits;
+    RAISE EXCEPTION 'member can read rate_limits';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  -- Limits that the profile form checks must hold for direct API writes too.
+  BEGIN
+    UPDATE public.users SET phone = 'call me' WHERE id = '00000000-0000-0000-0000-00000000000a';
+    RAISE EXCEPTION 'member stored an invalid phone number';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.users SET first_name = repeat('x', 51) WHERE id = '00000000-0000-0000-0000-00000000000a';
+    RAISE EXCEPTION 'member stored an overlong name';
+  EXCEPTION WHEN check_violation THEN NULL;
   END;
   BEGIN
     PERFORM 1 FROM public.subscription_reminders;
@@ -178,6 +251,10 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM public.admin_access_daily(7)) <> 7 THEN
     RAISE EXCEPTION 'staff cannot see daily gate traffic';
+  END IF;
+
+  IF (SELECT count(*) FROM public.user_consents) <> 0 THEN
+    RAISE EXCEPTION 'staff can read consents of members';
   END IF;
 
   -- Finance stays admin-only.

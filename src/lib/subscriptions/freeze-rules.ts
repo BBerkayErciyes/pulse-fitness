@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import type { SubscriptionStatus } from "@/db/schema";
 
 // Pure freeze arithmetic and rules. All limits and dates are decided here.
@@ -70,7 +71,6 @@ export interface FreezeRecord extends FreezeWindow {
 }
 
 const toUnix = (date: Date) => Math.floor(date.getTime() / 1000);
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function freezeToMetadata(freeze: FreezeRecord): Record<string, string> {
   return {
@@ -85,7 +85,7 @@ export function freezeToMetadata(freeze: FreezeRecord): Record<string, string> {
 /** Null when there is no freeze, or when somebody edited it into nonsense. */
 export function freezeFromMetadata(metadata: Record<string, string>): FreezeRecord | null {
   const id = metadata.freeze_id;
-  if (!id || !UUID_RE.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [days, from, until, base] = [
     metadata.freeze_days,
     metadata.freeze_from,

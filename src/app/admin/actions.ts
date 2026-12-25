@@ -1,21 +1,22 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { getDb } from "@/db";
-import { subscriptions } from "@/db/schema";
+import { gateDevices, subscriptions, webhookEvents } from "@/db/schema";
+import { hashGateKey, newGateKey } from "@/lib/access/gate-auth";
 import { recordManualBypass } from "@/lib/access/manual-bypass";
 import { authorizeAction } from "@/lib/admin/auth";
 import { freezeSubscription, unfreezeSubscription } from "@/lib/subscriptions/freeze";
 import { isFreezeDays } from "@/lib/subscriptions/freeze-rules";
 import { ADMIN_ACCESS_REASON_LABELS } from "@/lib/subscriptions/labels";
 import { applySubscriptionChange, type ActionResult } from "@/lib/subscriptions/stripe-actions";
+import { isUuid } from "@/lib/uuid";
+import { processEvent, type EventRef } from "@/lib/webhooks/process-stripe-event";
 
 export type CancelMode = "now" | "period_end";
 export type AdminActionResult = ActionResult;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isUuid = (value: unknown): value is string => typeof value === "string" && UUID_RE.test(value);
 const FORBIDDEN: AdminActionResult = { ok: false, message: "Bu işlem için yetkin yok." };
 
 // Server Actions are public POST endpoints: every action re-checks the role
@@ -128,11 +129,62 @@ export async function manualBypass(userId: string, note: string): Promise<AdminA
   if (!result.ok) {
     if (result.reason === "duplicate") return { ok: false, message: "Bu üye için az önce giriş kaydedildi." };
     if (result.reason === "user_not_found") return { ok: false, message: "Üye bulunamadı." };
-    const why = (result.detail && ADMIN_ACCESS_REASON_LABELS[result.detail]) ?? "Üyelik aktif değil";
+    const why = ADMIN_ACCESS_REASON_LABELS[result.reason] ?? "Üyelik aktif değil";
     return { ok: false, message: `Manuel geçiş yapılamaz: ${why}.` };
   }
 
   console.info(`[admin] ${actor.role} ${actor.id} manual bypass for user ${userId}`);
   refresh();
   return { ok: true, message: `${result.fullName} için manuel geçiş kaydedildi.` };
+}
+
+/** The key is returned once and never stored in readable form. */
+export async function createGateDevice(name: string): Promise<{ ok: true; key: string } | { ok: false; message: string }> {
+  const admin = await authorizeAction("admin");
+  if (!admin) return { ok: false, message: FORBIDDEN.message };
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  if (!/^[\p{L}\p{N} _-]{2,40}$/u.test(trimmed)) {
+    return { ok: false, message: "Ad 2-40 karakter olmalı; harf, rakam, boşluk ve tire içerebilir." };
+  }
+  const key = newGateKey();
+  const [created] = await getDb()
+    .insert(gateDevices)
+    .values({ name: trimmed, keyHash: hashGateKey(key), createdBy: admin.id })
+    .returning({ id: gateDevices.id });
+  console.info(`[admin] ${admin.id} creates gate device ${created!.id}`);
+  refresh();
+  return { ok: true, key };
+}
+
+export async function revokeGateDevice(id: string): Promise<AdminActionResult> {
+  const admin = await authorizeAction("admin");
+  if (!admin) return FORBIDDEN;
+  if (!isUuid(id)) return { ok: false, message: "Turnike bulunamadı." };
+  console.info(`[admin] ${admin.id} revokes gate device ${id}`);
+  await getDb().update(gateDevices).set({ revokedAt: new Date() }).where(and(eq(gateDevices.id, id), isNull(gateDevices.revokedAt)));
+  refresh();
+  return { ok: true, message: "Anahtar iptal edildi." };
+}
+
+export async function retryWebhookEvent(id: string): Promise<AdminActionResult> {
+  const admin = await authorizeAction("admin");
+  if (!admin) return FORBIDDEN;
+  if (!isUuid(id)) return { ok: false, message: "Olay bulunamadı." };
+  const [event] = await getDb()
+    .select({ eventId: webhookEvents.eventId, type: webhookEvents.type, payload: webhookEvents.payload })
+    .from(webhookEvents)
+    .where(and(eq(webhookEvents.id, id), eq(webhookEvents.status, "failed")));
+  if (!event) return { ok: false, message: "Olay bulunamadı ya da zaten işlendi." };
+
+  console.info(`[admin] ${admin.id} retries webhook event ${event.eventId}`);
+  try {
+    const outcome = await processEvent(event.eventId, event.type, (event.payload ?? {}) as EventRef);
+    refresh();
+    return outcome === "processed"
+      ? { ok: true, message: "Olay işlendi." }
+      : { ok: false, message: "Olay yine işlenemedi; hata aşağıda güncellendi." };
+  } catch (err) {
+    console.error("[admin] webhook retry failed:", err);
+    return { ok: false, message: "Ödeme sistemine ulaşılamadı. Biraz sonra tekrar dene." };
+  }
 }

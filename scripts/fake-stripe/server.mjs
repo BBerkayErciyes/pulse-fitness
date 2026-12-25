@@ -6,11 +6,12 @@
 //   node scripts/fake-stripe/server.mjs
 //     FAKE_STRIPE_PORT       default 12111
 //     FAKE_STRIPE_STATE      optional JSON file, keeps state across restarts
-//     STRIPE_WEBHOOK_URL     where events are sent (default the local app)
+//     STRIPE_WEBHOOK_URL     where events are sent (default the local app), or "off"
 //     STRIPE_WEBHOOK_SECRET  signs them, same value as the app
 import { createHmac, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { dirname } from "node:path";
 import { checkoutPage, invoicePage, portalPage } from "./pages.mjs";
 
 const PORT = Number(process.env.FAKE_STRIPE_PORT ?? 12111);
@@ -27,6 +28,7 @@ const PRICES = {
 
 const empty = () => ({ customers: {}, sessions: {}, subscriptions: {}, invoices: {}, portals: {}, idempotency: {} });
 let db = STATE_FILE && existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, "utf8")) : empty();
+if (STATE_FILE) mkdirSync(dirname(STATE_FILE), { recursive: true });
 const save = () => STATE_FILE && writeFileSync(STATE_FILE, JSON.stringify(db));
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -140,6 +142,7 @@ function advance(sub, paymentFails) {
 // --- webhooks -------------------------------------------------------------
 const inFlight = new Set();
 function send(type, object) {
+  if (WEBHOOK_URL === "off") return;
   const event = { id: newId("evt"), object: "event", api_version: "2026-09-30.endive", created: now(), type, livemode: false, data: { object: structuredClone(object) } };
   const attempt = async (n) => {
     const t = now();
@@ -164,6 +167,7 @@ const api = {
     return (db.customers[id] = { id, object: "customer", email: p.email ?? null, metadata: p.metadata ?? {}, created: now() });
   },
   "GET /v1/customers/:id": ({ id }) => find("customer", id),
+  "POST /v1/customers/:id": ({ id }, p) => Object.assign(find("customer", id), p.email ? { email: p.email } : {}),
   "DELETE /v1/customers/:id": ({ id }) => {
     find("customer", id);
     for (const sub of Object.values(db.subscriptions)) if (sub.customer === id && sub.status !== "canceled") updated(cancelNow(sub));

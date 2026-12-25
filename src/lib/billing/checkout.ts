@@ -1,9 +1,10 @@
-import { eq, and, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type Stripe from "stripe";
 import { getDb, type Tx } from "@/db";
 import { lockBilling } from "@/db/locks";
 import { subscriptions, users } from "@/db/schema";
 import { getStripe, isMissingInStripe } from "@/lib/stripe";
+import { refreshSubscription } from "@/lib/subscriptions/stripe-sync";
 
 export interface CheckoutInput {
   userId: string;
@@ -37,11 +38,12 @@ export function buildCheckoutSessionParams(input: CheckoutInput): Stripe.Checkou
 // as an existing membership and blocks a second purchase.
 const DEAD_STATUSES = new Set<Stripe.Subscription.Status>(["canceled", "incomplete_expired", "incomplete"]);
 
-export async function hasLiveStripeSubscription(customerId: string): Promise<boolean> {
+export async function liveStripeSubscriptionIds(customerId: string): Promise<string[]> {
+  const ids: string[] = [];
   for await (const sub of getStripe().subscriptions.list({ customer: customerId, status: "all", limit: 100 })) {
-    if (!DEAD_STATUSES.has(sub.status)) return true;
+    if (!DEAD_STATUSES.has(sub.status)) ids.push(sub.id);
   }
-  return false;
+  return ids;
 }
 
 /** Makes every unpaid Checkout page of this customer unusable. */
@@ -116,7 +118,12 @@ export async function startCheckout(input: {
     if (!customerId) return { ok: false, error: "user_not_found" };
 
     await expireOpenSessions(customerId);
-    if (await hasLiveStripeSubscription(customerId)) return { ok: false, error: "already_subscribed" };
+    const [paidId] = await liveStripeSubscriptionIds(customerId);
+    if (paidId) {
+      // Paid, but unknown here: its webhook is late or was lost. Store it now.
+      await refreshSubscription(tx, paidId, input.user.id);
+      return { ok: false, error: "already_subscribed" };
+    }
 
     const session = await getStripe().checkout.sessions.create(
       buildCheckoutSessionParams({ userId: input.user.id, priceId: input.priceId, appUrl: input.appUrl, customerId }),

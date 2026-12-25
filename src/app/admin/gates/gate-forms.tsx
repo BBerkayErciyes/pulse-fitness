@@ -1,0 +1,106 @@
+"use client";
+
+import { Ban, Plus } from "lucide-react";
+import { useState, useTransition, type FormEvent } from "react";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { createGateDevice, revokeGateDevice } from "../actions";
+
+export function NewGateForm() {
+  const [name, setName] = useState("");
+  const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    startTransition(async () => {
+      const result = await createGateDevice(name);
+      setError(result.ok ? null : result.message);
+      setCreated(result.ok ? { name, key: result.key } : null);
+      if (result.ok) setName("");
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="flex-1 space-y-2">
+          <Label htmlFor="gate-name">Yeni turnike adı</Label>
+          <Input
+            id="gate-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ör. Ana giriş 1"
+            maxLength={40}
+            required
+            className="h-10"
+          />
+        </div>
+        <Button type="submit" className="h-10" disabled={pending}>
+          <Plus /> Anahtar oluştur
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {created && (
+        <div role="status" className="space-y-2 rounded-lg bg-warning/15 p-4 text-sm">
+          <p>
+            <span className="font-medium">{created.name}</span> için anahtar. Şimdi kopyala; bir daha gösterilmeyecek.
+          </p>
+          <code className="block rounded bg-background p-2 font-mono text-xs break-all">{created.key}</code>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RevokeGateButton({ id, name }: { id: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  return (
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger render={<Button variant="ghost" size="sm" className="text-destructive" />}>
+        <Ban /> İptal et
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Anahtarı iptal et</AlertDialogTitle>
+          <AlertDialogDescription>
+            {name} hemen QR kod doğrulayamaz hale gelir. Bu işlem geri alınamaz; cihaz için yeni bir anahtar oluşturman
+            gerekir.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Vazgeç</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            disabled={pending}
+            onClick={() =>
+              startTransition(async () => {
+                await revokeGateDevice(id);
+                setOpen(false);
+              })
+            }
+          >
+            İptal et
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

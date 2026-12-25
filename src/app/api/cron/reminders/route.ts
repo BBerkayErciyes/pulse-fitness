@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { CRON_HEADERS, refuseCron } from "@/lib/cron-auth";
 import { isEmailConfigured } from "@/lib/email/resend";
 import { runReminders } from "@/lib/reminders/run";
 
@@ -13,24 +13,14 @@ import { runReminders } from "@/lib/reminders/run";
  * before sending, so it goes out at most once per billing period.
  */
 
-const HEADERS = { "Cache-Control": "no-store" };
-const digest = (value: string) => createHash("sha256").update(value).digest();
-
 export async function POST(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    console.error("[reminders] CRON_SECRET is not set");
-    return Response.json({ error: "not_configured" }, { status: 503, headers: HEADERS });
-  }
-  const provided = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!provided || !timingSafeEqual(digest(provided), digest(secret))) {
-    return Response.json({ error: "unauthorized" }, { status: 401, headers: HEADERS });
-  }
+  const refusal = refuseCron(request);
+  if (refusal) return refusal;
 
   const dryRun = new URL(request.url).searchParams.get("dry_run") === "1";
   if (!dryRun && !isEmailConfigured()) {
     console.error("[reminders] RESEND_API_KEY / EMAIL_FROM_ADDRESS are not set");
-    return Response.json({ error: "email_not_configured" }, { status: 503, headers: HEADERS });
+    return Response.json({ error: "email_not_configured" }, { status: 503, headers: CRON_HEADERS });
   }
 
   const appUrl = (process.env.APP_URL ?? new URL(request.url).origin).replace(/\/$/, "");
@@ -38,5 +28,5 @@ export async function POST(request: Request) {
   console.info(
     `[reminders] ${dryRun ? "dry run" : "run"}: ${result.candidates} due, ${result.sent} sent, ${result.skipped} skipped, ${result.failed} failed`,
   );
-  return Response.json(result, { status: result.failed > 0 ? 207 : 200, headers: HEADERS });
+  return Response.json(result, { status: result.failed > 0 ? 207 : 200, headers: CRON_HEADERS });
 }

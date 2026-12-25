@@ -7,6 +7,11 @@ import { renderReminder, type ReminderKind } from "./templates";
 
 export const REMINDER_LEAD_DAYS = 3;
 
+// A claim without a message id this old belongs to a run that died before it
+// sent. Resend drops repeats of the same idempotency key for 24 hours, so
+// taking it over cannot send twice.
+const ABANDONED_AFTER = sql`interval '1 hour'`;
+
 interface Candidate {
   subscriptionId: string;
   kind: ReminderKind;
@@ -25,7 +30,8 @@ interface Candidate {
  *  - ending:   active but set to cancel, ends within REMINDER_LEAD_DAYS
  *  - past_due: payment failed; once per period, as soon as it is seen
  * A window (not an exact day) means a missed daily run still sends next time.
- * Frozen (paused) and canceled subscriptions get nothing.
+ * Paused and canceled subscriptions get nothing. A freeze moves the renewal
+ * date, so a frozen member is reminded before the new date.
  */
 export async function findReminderCandidates(): Promise<Candidate[]> {
   const rows = await getDb().execute<{
@@ -60,6 +66,7 @@ export async function findReminderCandidates(): Promise<Candidate[]> {
     WHERE NOT EXISTS (
       SELECT 1 FROM public.subscription_reminders r
       WHERE r.subscription_id = due.id AND r.kind = due.kind AND r.period_end = due.current_period_end
+        AND (r.provider_message_id IS NOT NULL OR r.sent_at > now() - ${ABANDONED_AFTER})
     )
     ORDER BY due.current_period_end
   `);
@@ -103,7 +110,11 @@ export async function runReminders({ dryRun, appUrl }: { dryRun: boolean; appUrl
     const [claim] = await db
       .insert(subscriptionReminders)
       .values({ subscriptionId: c.subscriptionId, kind: c.kind, periodEnd: sql`${c.periodEndRaw}::timestamptz` })
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: [subscriptionReminders.subscriptionId, subscriptionReminders.kind, subscriptionReminders.periodEnd],
+        set: { sentAt: sql`now()` },
+        setWhere: sql`${subscriptionReminders.providerMessageId} IS NULL AND ${subscriptionReminders.sentAt} <= now() - ${ABANDONED_AFTER}`,
+      })
       .returning({ id: subscriptionReminders.id });
     if (!claim) {
       result.skipped++;

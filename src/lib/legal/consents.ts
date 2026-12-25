@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { getDb } from "@/db";
+import { getDb, type DbOrTx } from "@/db";
 import { userConsents } from "@/db/schema";
 import { LEGAL_DOCUMENTS, type LegalDocument } from "./documents";
 
@@ -9,8 +9,8 @@ export interface ConsentEvidence {
 }
 
 /** Documents whose current version the user has not accepted yet. */
-export async function getMissingConsents(userId: string): Promise<LegalDocument[]> {
-  const accepted = await getDb()
+export async function getMissingConsents(userId: string, db: DbOrTx = getDb()): Promise<LegalDocument[]> {
+  const accepted = await db
     .select({ document: userConsents.document, version: userConsents.version })
     .from(userConsents)
     .where(
@@ -26,8 +26,8 @@ export async function getMissingConsents(userId: string): Promise<LegalDocument[
   return LEGAL_DOCUMENTS.filter((d) => !have.has(`${d.id}@${d.version}`));
 }
 
-export async function hasAllConsents(userId: string): Promise<boolean> {
-  return (await getMissingConsents(userId)).length === 0;
+export async function hasAllConsents(userId: string, db: DbOrTx = getDb()): Promise<boolean> {
+  return (await getMissingConsents(userId, db)).length === 0;
 }
 
 /**

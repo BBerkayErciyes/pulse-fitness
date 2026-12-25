@@ -4,7 +4,8 @@ import { defineConfig } from "vitest/config";
 const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
 
 // unit: pure code, no services. integration: needs local Supabase and starts
-// its own fake Stripe (see tests/integration/setup.ts).
+// its own fake Stripe (tests/integration/global-setup.ts). Its files run one after
+// another: the maintenance job works on all rows, also those of other tests.
 export default defineConfig({
   resolve: { alias },
   test: {

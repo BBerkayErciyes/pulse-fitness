@@ -42,7 +42,7 @@ export function CheckoutButton({
       const body = await res.json().catch(() => ({}));
       if (body.error === "consents_required") {
         // The distance sales contract must be accepted before paying.
-        router.push("/dashboard/consents");
+        router.push("/dashboard/consents?next=/pricing");
         return;
       }
       if (!res.ok || typeof body.url !== "string") {

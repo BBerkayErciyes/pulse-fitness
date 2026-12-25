@@ -46,4 +46,5 @@ export const ADMIN_ACCESS_REASON_LABELS: Record<string, string> = {
   token_already_used: "QR tekrar kullanıldı",
   invalid_token: "Geçersiz QR",
   manual_bypass: "Manuel geçiş",
+  consents_required: "Yasal onaylar eksik",
 };

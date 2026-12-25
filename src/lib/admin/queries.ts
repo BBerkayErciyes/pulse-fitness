@@ -2,7 +2,15 @@ import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { authUsers as authUsersTable } from "drizzle-orm/supabase";
 import { getDb } from "@/db";
-import { accessLogs, subscriptions, users } from "@/db/schema";
+import {
+  accessLogs,
+  gateDevices,
+  subscriptionFreezes,
+  subscriptions,
+  userConsents,
+  users,
+  webhookEvents,
+} from "@/db/schema";
 import { latestFreezeJoin } from "@/lib/subscriptions/freeze-query";
 import { DISPLAY_STATUSES, type DisplayStatus } from "@/lib/subscriptions/labels";
 
@@ -11,6 +19,9 @@ import { DISPLAY_STATUSES, type DisplayStatus } from "@/lib/subscriptions/labels
 
 export const MEMBERS_PAGE_SIZE = 25;
 export const ACCESS_LOGS_PAGE_SIZE = 50;
+/** Row limit of one CSV export. */
+export const EXPORT_MAX_ROWS = 10_000;
+const MAX_PAGE = 100_000;
 
 export type MemberStatusFilter = DisplayStatus | "none";
 export type AccessResultFilter = "granted" | "denied";
@@ -26,7 +37,8 @@ export function parseResultFilter(value: unknown): AccessResultFilter | null {
 
 export function parsePage(value: unknown): number {
   const page = Number(value);
-  return Number.isInteger(page) && page > 1 ? page : 1;
+  // Bounded: a huge OFFSET would be an error in Postgres.
+  return Number.isInteger(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1;
 }
 
 // public.users and auth.users share a name, so joining both needs an alias.
@@ -98,16 +110,22 @@ export async function getAdminOverview() {
 export async function listMembers({
   query,
   status,
-  page,
+  page = 1,
+  pageSize = MEMBERS_PAGE_SIZE,
+  id,
 }: {
-  query: string | null;
-  status: MemberStatusFilter | null;
-  page: number;
+  query?: string | null;
+  status?: MemberStatusFilter | null;
+  page?: number;
+  pageSize?: number;
+  /** Only this member. */
+  id?: string;
 }) {
   const db = getDb();
   const current = currentSubscriptions();
 
   const filters: (SQL | undefined)[] = [];
+  if (id) filters.push(eq(users.id, id));
   if (query) {
     const pattern = `%${escapeLike(query)}%`;
     filters.push(
@@ -156,9 +174,9 @@ export async function listMembers({
   const [rows, [total]] = await Promise.all([
     base
       .where(where)
-      .orderBy(desc(users.createdAt))
-      .limit(MEMBERS_PAGE_SIZE)
-      .offset((page - 1) * MEMBERS_PAGE_SIZE),
+      .orderBy(desc(users.createdAt), users.id)
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
     db
       .select({ total: count() })
       .from(users)
@@ -173,11 +191,13 @@ export async function listMembers({
 export async function listAccessLogs({
   result,
   userId,
-  page,
+  page = 1,
+  pageSize = ACCESS_LOGS_PAGE_SIZE,
 }: {
   result: AccessResultFilter | null;
   userId: string | null;
-  page: number;
+  page?: number;
+  pageSize?: number;
 }) {
   const db = getDb();
   const where = and(
@@ -207,8 +227,8 @@ export async function listAccessLogs({
       .leftJoin(actors, eq(actors.id, accessLogs.actorId))
       .where(where)
       .orderBy(desc(accessLogs.createdAt))
-      .limit(ACCESS_LOGS_PAGE_SIZE)
-      .offset((page - 1) * ACCESS_LOGS_PAGE_SIZE),
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
     db.select({ total: count() }).from(accessLogs).where(where),
   ]);
 
@@ -222,6 +242,61 @@ export async function getMemberName(userId: string) {
     .from(users)
     .where(eq(users.id, userId));
   return row ? `${row.firstName} ${row.lastName}`.trim() || "İsimsiz üye" : null;
+}
+
+/** Everything on the member page besides the row itself. */
+export async function getMemberHistory(userId: string) {
+  const db = getDb();
+  const [subscriptionRows, freezeRows, consentRows] = await Promise.all([
+    db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)),
+    db
+      .select({
+        id: subscriptionFreezes.id,
+        frozenFrom: subscriptionFreezes.frozenFrom,
+        frozenUntil: subscriptionFreezes.frozenUntil,
+        requestedDays: subscriptionFreezes.requestedDays,
+        byAdmin: sql<boolean>`${subscriptionFreezes.createdBy} IS NOT NULL`,
+      })
+      .from(subscriptionFreezes)
+      .where(and(eq(subscriptionFreezes.userId, userId), eq(subscriptionFreezes.status, "applied")))
+      .orderBy(desc(subscriptionFreezes.frozenFrom)),
+    db
+      .select({ document: userConsents.document, version: userConsents.version, acceptedAt: userConsents.acceptedAt })
+      .from(userConsents)
+      .where(eq(userConsents.userId, userId))
+      .orderBy(desc(userConsents.acceptedAt)),
+  ]);
+  return { subscriptions: subscriptionRows, freezes: freezeRows, consents: consentRows };
+}
+
+/** Events that need a person: they failed for a reason a retry by Stripe cannot fix. */
+export async function listFailedEvents() {
+  return getDb()
+    .select({
+      id: webhookEvents.id,
+      eventId: webhookEvents.eventId,
+      type: webhookEvents.type,
+      error: webhookEvents.error,
+      attempts: webhookEvents.attempts,
+      createdAt: webhookEvents.createdAt,
+    })
+    .from(webhookEvents)
+    .where(eq(webhookEvents.status, "failed"))
+    .orderBy(desc(webhookEvents.createdAt))
+    .limit(100);
+}
+
+export async function listGateDevices() {
+  return getDb()
+    .select({
+      id: gateDevices.id,
+      name: gateDevices.name,
+      createdAt: gateDevices.createdAt,
+      lastSeenAt: gateDevices.lastSeenAt,
+      revokedAt: gateDevices.revokedAt,
+    })
+    .from(gateDevices)
+    .orderBy(sql`${gateDevices.revokedAt} IS NOT NULL`, desc(gateDevices.createdAt));
 }
 
 export type AdminMemberRow = Awaited<ReturnType<typeof listMembers>>["rows"][number];

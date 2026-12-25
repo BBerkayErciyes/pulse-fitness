@@ -9,6 +9,8 @@ export interface RateLimit {
 export const RATE_LIMITS = {
   /** A QR lives 30 seconds; ten a minute leaves room for retries at the gate. */
   qrGenerate: { limit: 10, windowSeconds: 60 },
+  /** Password checks for e-mail, password and account changes. */
+  reauthenticate: { limit: 5, windowSeconds: 15 * 60 },
   checkout: { limit: 10, windowSeconds: 10 * 60 },
 } satisfies Record<string, RateLimit>;
 

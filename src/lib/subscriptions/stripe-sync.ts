@@ -4,6 +4,7 @@ import type { Tx } from "@/db";
 import { lockSubscription } from "@/db/locks";
 import { subscriptionFreezes, subscriptions, users, type SubscriptionStatus } from "@/db/schema";
 import { getStripe, isMissingInStripe } from "@/lib/stripe";
+import { isUuid } from "@/lib/uuid";
 import { freezeFromMetadata } from "./freeze-rules";
 import { assertTransition } from "./state-machine";
 
@@ -16,7 +17,6 @@ export class PermanentSyncError extends Error {
   }
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Maps a Stripe subscription to our status enum. Returns null for `incomplete`
@@ -56,7 +56,7 @@ async function resolveUserId(
 ): Promise<string> {
   const candidate = sub.metadata.user_id || userIdHint;
   if (candidate) {
-    if (!UUID_RE.test(candidate)) {
+    if (!isUuid(candidate)) {
       throw new PermanentSyncError(`Invalid user id on subscription ${sub.id}: ${candidate}`);
     }
     const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, candidate));

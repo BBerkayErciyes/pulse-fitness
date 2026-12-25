@@ -1,13 +1,16 @@
-import { checkGateAuth } from "@/lib/access/gate-auth";
+import { authenticateGate } from "@/lib/access/gate-auth";
 import { decideGateEntry, MAX_GATE_ID_LENGTH, MAX_TOKEN_LENGTH, type DenyReason } from "@/lib/access/gate-decision";
 
 /**
  * Turnstile endpoint for physical gate controllers.
  *
  *   POST /api/gate/verify
- *   Authorization: Bearer <GATE_API_KEY>      (or X-Gate-Key: <GATE_API_KEY>)
+ *   Authorization: Bearer <gate key>          (or X-Gate-Key: <gate key>)
  *   Content-Type: application/json            {"token": "<scanned QR>", "gate_id": "main-1"}
  *            or   text/plain                  <scanned QR>   (+ optional X-Gate-Id header)
+ *
+ * With a per-device key the gate id comes from the key; `gate_id` is only
+ * used with the shared GATE_API_KEY.
  *
  * Every response body carries `action`, so a controller only needs one rule:
  * open the relay iff action === "open". Anything else, including network and
@@ -70,23 +73,8 @@ async function readScan(request: Request): Promise<{ token: string | null; gateI
 }
 
 export async function POST(request: Request) {
-  const auth = checkGateAuth(request);
-  if (auth === "misconfigured") {
-    console.error("[gate] GATE_API_KEY is not set; refusing all scans");
-    return deny("gate_not_configured", 503);
-  }
-  if (auth === "unauthorized") return deny("unauthorized", 401);
-
-  const { token, gateId } = await readScan(request);
-  if (!token) return deny("bad_request", 400);
-
   try {
-    const decision = await decideGateEntry(token, gateId);
-    if (!decision.granted) return deny(decision.reason);
-    return Response.json(
-      { action: "open", reason: null, message: `Hoş geldin, ${decision.firstName || "üye"}!` },
-      { headers: HEADERS },
-    );
+    return await verify(request);
   } catch (err) {
     // Fail closed: a DB or config outage must never open the gate.
     console.error("[gate] verify failed:", err);
@@ -94,10 +82,35 @@ export async function POST(request: Request) {
   }
 }
 
+async function verify(request: Request) {
+  const auth = await authenticateGate(request);
+  if (auth.status === "misconfigured") {
+    console.error("[gate] no gate key exists; refusing all scans");
+    return deny("gate_not_configured", 503);
+  }
+  if (auth.status === "unauthorized") return deny("unauthorized", 401);
+
+  const { token, gateId } = await readScan(request);
+  if (!token) return deny("bad_request", 400);
+
+  const decision = await decideGateEntry(token, auth.device ?? gateId);
+  if (!decision.granted) return deny(decision.reason);
+  return Response.json(
+    { action: "open", reason: null, message: `Hoş geldin, ${decision.firstName || "üye"}!` },
+    { headers: HEADERS },
+  );
+}
+
 /** Installer check: confirms reachability and the device key without scanning. */
 export async function GET(request: Request) {
-  const auth = checkGateAuth(request);
-  if (auth === "misconfigured") return Response.json({ ok: false, error: "gate_not_configured" }, { status: 503, headers: HEADERS });
-  if (auth === "unauthorized") return Response.json({ ok: false, error: "unauthorized" }, { status: 401, headers: HEADERS });
-  return Response.json({ ok: true, serverTime: new Date().toISOString() }, { headers: HEADERS });
+  const fail = (error: string, status: number) => Response.json({ ok: false, error }, { status, headers: HEADERS });
+  try {
+    const auth = await authenticateGate(request);
+    if (auth.status === "misconfigured") return fail("gate_not_configured", 503);
+    if (auth.status === "unauthorized") return fail("unauthorized", 401);
+    return Response.json({ ok: true, gate: auth.device, serverTime: new Date().toISOString() }, { headers: HEADERS });
+  } catch (err) {
+    console.error("[gate] health check failed:", err);
+    return fail("server_error", 500);
+  }
 }

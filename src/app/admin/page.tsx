@@ -11,6 +11,7 @@ import { listMembers, MEMBERS_PAGE_SIZE, parsePage, parseStatusFilter } from "@/
 import { DISPLAY_STATUSES, STATUS_LABELS } from "@/lib/subscriptions/labels";
 import { cn } from "@/lib/utils";
 import { AnalyticsSection } from "./analytics-section";
+import { ExportLink } from "./export-link";
 import { firstParam } from "./format";
 import { MembersTable } from "./members-table";
 import { OverviewStats } from "./overview-stats";
@@ -98,9 +99,12 @@ async function Members({ searchParams }: Pick<PageProps<"/admin">, "searchParams
         )}
       </form>
 
-      <p className="text-sm text-muted-foreground tabular-nums">
-        {total} üye{filtered && " filtreyle eşleşti"}
-      </p>
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {total} üye{filtered && " filtreyle eşleşti"}
+        </p>
+        {viewer.role === "admin" && <ExportLink path="/admin/export/members" params={{ q: query, status }} />}
+      </div>
 
       <MembersTable rows={rows} viewerRole={viewer.role} />
 

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,12 +35,15 @@ export default function PricingPage() {
   return (
     <div className="flex flex-1 flex-col bg-gradient-to-b from-primary/10 via-background to-background">
       <header className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
-        <Link href="/dashboard" aria-label="Pulse Fitness ana sayfa">
+        <Link href="/" aria-label="Pulse Fitness ana sayfa">
           <BrandLogo />
         </Link>
-        <Link href="/dashboard" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-          Panelim
-        </Link>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <Link href="/dashboard" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+            Panelim
+          </Link>
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 md:py-16">
