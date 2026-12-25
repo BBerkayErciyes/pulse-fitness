@@ -20,7 +20,7 @@ export async function SiteHeader() {
         <Link href="/pricing" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}>
           {t("plans")}
         </Link>
-        <Link href="/dashboard" className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <Link href="/dashboard" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-sm:px-2")}>
           {common("memberPanel")}
         </Link>
       </nav>
