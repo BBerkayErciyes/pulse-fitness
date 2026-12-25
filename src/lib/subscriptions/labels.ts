@@ -1,15 +1,25 @@
 import type { SubscriptionStatus } from "@/db/schema";
 
-export const STATUS_LABELS: Record<SubscriptionStatus, string> = {
+/**
+ * What people see. "frozen" is not a billing status: it is an active
+ * subscription inside a freeze window.
+ */
+export type DisplayStatus = SubscriptionStatus | "frozen";
+
+export const DISPLAY_STATUSES = ["active", "frozen", "past_due", "paused", "canceled"] as const satisfies DisplayStatus[];
+
+export const STATUS_LABELS: Record<DisplayStatus, string> = {
   active: "Aktif",
+  frozen: "Donduruldu",
   past_due: "Ödeme Gecikti",
-  paused: "Donduruldu",
+  paused: "Duraklatıldı",
   canceled: "İptal Edildi",
 };
 
 // Reasons returned by /api/access/generate and /api/access/validate.
 export const ACCESS_REASON_LABELS: Record<string, string> = {
   no_subscription: "Aktif bir üyeliğin bulunmuyor.",
+  subscription_frozen: "Üyeliğin dondurulmuş durumda.",
   subscription_paused: "Üyeliğin duraklatılmış durumda.",
   subscription_expired: "Üyelik dönemin sona ermiş.",
   payment_overdue: "Ödemen alınamadığı için girişin kapandı. Ödeme yöntemini güncelle.",
@@ -26,6 +36,7 @@ export const ACCESS_REASON_LABELS: Record<string, string> = {
 // Staff-facing wording for the same reasons (admin gate history).
 export const ADMIN_ACCESS_REASON_LABELS: Record<string, string> = {
   no_subscription: "Üyelik yok",
+  subscription_frozen: "Üyelik dondurulmuş",
   subscription_paused: "Üyelik duraklatılmış",
   subscription_expired: "Dönem sona ermiş",
   payment_overdue: "Ödeme gecikmesi süreyi aştı",

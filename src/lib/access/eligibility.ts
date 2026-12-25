@@ -1,6 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { getDb, type DbOrTx } from "@/db";
 import { subscriptions, users } from "@/db/schema";
+import { latestFreezeJoin, toFreezeWindow } from "@/lib/subscriptions/freeze-query";
 import { evaluateAccess, type AccessDenial } from "./rules";
 
 export type AccessEligibility =
@@ -13,6 +14,7 @@ export async function checkAccessEligibility(
   db: DbOrTx = getDb(),
   now = new Date(),
 ): Promise<AccessEligibility> {
+  const freeze = latestFreezeJoin(db);
   const [row] = await db
     .select({
       firstName: users.firstName,
@@ -23,13 +25,16 @@ export async function checkAccessEligibility(
         cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd,
         pastDueSince: subscriptions.pastDueSince,
       },
+      frozenFrom: freeze.frozenFrom,
+      frozenUntil: freeze.frozenUntil,
     })
     .from(users)
     .leftJoin(subscriptions, and(eq(subscriptions.userId, users.id), ne(subscriptions.status, "canceled")))
+    .leftJoin(freeze, eq(freeze.subscriptionId, subscriptions.id))
     .where(eq(users.id, userId));
 
   if (!row) return { eligible: false, reason: "user_not_found" };
-  const verdict = evaluateAccess(row.subscription, now);
+  const verdict = evaluateAccess(row.subscription && { ...row.subscription, freeze: toFreezeWindow(row) }, now);
   if (!verdict.allowed) return { eligible: false, reason: verdict.reason };
 
   const fullName = `${row.firstName} ${row.lastName}`.trim();

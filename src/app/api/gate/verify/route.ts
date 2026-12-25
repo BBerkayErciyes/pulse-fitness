@@ -29,6 +29,7 @@ const DENY_MESSAGES: Record<GateReason, string> = {
   user_not_found: "Üye bulunamadı.",
   no_subscription: "Aktif üyelik bulunamadı.",
   recent_entry: "Az önce giriş yaptın. Görevliye başvurabilirsin.",
+  subscription_frozen: "Üyeliğin dondurulmuş. Üye panelinden dondurmayı kaldırabilirsin.",
   subscription_paused: "Üyeliğin duraklatılmış.",
   subscription_expired: "Üyelik dönemin sona ermiş.",
   payment_overdue: "Ödemen alınamadı. Üye panelinden ödeme yöntemini güncelle.",

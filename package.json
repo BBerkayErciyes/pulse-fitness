@@ -15,7 +15,9 @@
     "simulate:gate": "node scripts/simulate-gate.mjs",
     "auth:configure": "node scripts/configure-supabase-auth.mjs",
     "admin:set-role": "node scripts/set-role.mjs",
-    "reminders:setup": "node scripts/setup-reminders.mjs"
+    "reminders:setup": "node scripts/setup-reminders.mjs",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

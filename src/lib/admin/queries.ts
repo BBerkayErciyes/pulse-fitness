@@ -2,7 +2,9 @@ import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { authUsers as authUsersTable } from "drizzle-orm/supabase";
 import { getDb } from "@/db";
-import { accessLogs, subscriptions, subscriptionStatus, users, type SubscriptionStatus } from "@/db/schema";
+import { accessLogs, subscriptions, users } from "@/db/schema";
+import { latestFreezeJoin } from "@/lib/subscriptions/freeze-query";
+import { DISPLAY_STATUSES, type DisplayStatus } from "@/lib/subscriptions/labels";
 
 // Every query here goes through Drizzle as the postgres owner (bypassing RLS),
 // so callers must have passed requireStaff() (or requireAdmin()) first.
@@ -10,12 +12,12 @@ import { accessLogs, subscriptions, subscriptionStatus, users, type Subscription
 export const MEMBERS_PAGE_SIZE = 25;
 export const ACCESS_LOGS_PAGE_SIZE = 50;
 
-export type MemberStatusFilter = SubscriptionStatus | "none";
+export type MemberStatusFilter = DisplayStatus | "none";
 export type AccessResultFilter = "granted" | "denied";
 
 export function parseStatusFilter(value: unknown): MemberStatusFilter | null {
   if (value === "none") return "none";
-  return subscriptionStatus.enumValues.find((s) => s === value) ?? null;
+  return DISPLAY_STATUSES.find((s) => s === value) ?? null;
 }
 
 export function parseResultFilter(value: unknown): AccessResultFilter | null {
@@ -40,17 +42,25 @@ const startOfToday = sql`(date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul'
 // One row per user: the live subscription if any, otherwise the most recent
 // ended one — the same rule the member dashboard uses.
 function currentSubscriptions() {
+  const freeze = latestFreezeJoin(getDb());
   return getDb()
     .selectDistinctOn([subscriptions.userId], {
       id: subscriptions.id,
       userId: subscriptions.userId,
       status: subscriptions.status,
+      displayStatus: sql<DisplayStatus>`CASE
+        WHEN ${subscriptions.status} = 'active' AND ${freeze.frozenFrom} <= now() AND now() < ${freeze.frozenUntil} THEN 'frozen'
+        ELSE ${subscriptions.status}::text END`.as("display_status"),
+      frozenFrom: freeze.frozenFrom,
+      frozenUntil: freeze.frozenUntil,
+      pastDueSince: subscriptions.pastDueSince,
       planId: subscriptions.planId,
       currentPeriodEnd: subscriptions.currentPeriodEnd,
       cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd,
       pauseResumesAt: subscriptions.pauseResumesAt,
     })
     .from(subscriptions)
+    .leftJoin(freeze, eq(freeze.subscriptionId, subscriptions.id))
     .orderBy(subscriptions.userId, sql`${subscriptions.status} = 'canceled'`, desc(subscriptions.createdAt))
     .as("current_sub");
 }
@@ -60,7 +70,7 @@ export async function getAdminOverview() {
   const current = currentSubscriptions();
 
   const [byStatus, [members], [today]] = await Promise.all([
-    db.select({ status: current.status, total: count() }).from(current).groupBy(current.status),
+    db.select({ status: current.displayStatus, total: count() }).from(current).groupBy(current.displayStatus),
     db.select({ total: count() }).from(users).where(eq(users.role, "member")),
     db
       .select({
@@ -71,8 +81,8 @@ export async function getAdminOverview() {
       .where(sql`${accessLogs.createdAt} >= ${startOfToday}`),
   ]);
 
-  const statusCounts = Object.fromEntries(subscriptionStatus.enumValues.map((s) => [s, 0])) as Record<
-    SubscriptionStatus,
+  const statusCounts = Object.fromEntries(DISPLAY_STATUSES.map((s) => [s, 0])) as Record<
+    DisplayStatus,
     number
   >;
   for (const row of byStatus) statusCounts[row.status] = row.total;
@@ -111,7 +121,7 @@ export async function listMembers({
     );
   }
   if (status === "none") filters.push(isNull(current.status));
-  else if (status) filters.push(eq(current.status, status));
+  else if (status) filters.push(eq(current.displayStatus, status));
   const where = and(...filters);
 
   const base = db
@@ -125,6 +135,10 @@ export async function listMembers({
       joinedAt: users.createdAt,
       subscriptionId: current.id,
       status: current.status,
+      displayStatus: current.displayStatus,
+      frozenFrom: current.frozenFrom,
+      frozenUntil: current.frozenUntil,
+      pastDueSince: current.pastDueSince,
       planId: current.planId,
       currentPeriodEnd: current.currentPeriodEnd,
       cancelAtPeriodEnd: current.cancelAtPeriodEnd,

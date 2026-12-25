@@ -1,4 +1,5 @@
 import type { SubscriptionStatus } from "@/db/schema";
+import { isFrozenAt, type FreezeWindow } from "@/lib/subscriptions/freeze-rules";
 
 // Pure entry rules: no database, no clock. The gate, QR generation, the
 // dashboard and the front desk all decide through evaluateAccess().
@@ -24,11 +25,14 @@ export interface AccessSubject {
   currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
   pastDueSince: Date | null;
+  /** The latest applied freeze, whether or not it is still running. */
+  freeze: FreezeWindow | null;
 }
 
 export type AccessDenial =
   | "no_subscription"
   | "subscription_paused"
+  | "subscription_frozen"
   | "subscription_expired"
   | "payment_overdue";
 
@@ -42,6 +46,8 @@ export function graceEndsAt(pastDueSince: Date): Date {
 
 export function evaluateAccess(sub: AccessSubject | null, now: Date): AccessVerdict {
   if (!sub || sub.status === "canceled") return deny("no_subscription");
+
+  if (isFrozenAt(sub.freeze, now)) return deny("subscription_frozen");
 
   switch (sub.status) {
     case "paused":

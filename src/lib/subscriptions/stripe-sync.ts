@@ -2,8 +2,9 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import type Stripe from "stripe";
 import type { Tx } from "@/db";
 import { lockSubscription } from "@/db/locks";
-import { subscriptions, users, type SubscriptionStatus } from "@/db/schema";
+import { subscriptionFreezes, subscriptions, users, type SubscriptionStatus } from "@/db/schema";
 import { getStripe, isMissingInStripe } from "@/lib/stripe";
+import { freezeFromMetadata } from "./freeze-rules";
 import { assertTransition } from "./state-machine";
 
 // Errors that retrying the webhook will never fix. The event is recorded as
@@ -24,6 +25,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function mapStripeStatus(sub: Stripe.Subscription): SubscriptionStatus | null {
   switch (sub.status) {
     case "active":
+    // We sell no free trials: a trialing subscription is a paid one whose
+    // renewal date was moved by a freeze.
     case "trialing":
       // Dashboard "pause payment collection" keeps Stripe status `active`.
       return sub.pause_collection ? "paused" : "active";
@@ -142,7 +145,7 @@ export async function syncStripeSubscription(
   };
 
   const [existing] = await tx
-    .select({ id: subscriptions.id, status: subscriptions.status, pastDueSince: subscriptions.pastDueSince })
+    .select({ id: subscriptions.id, userId: subscriptions.userId, status: subscriptions.status, pastDueSince: subscriptions.pastDueSince })
     .from(subscriptions)
     .where(eq(subscriptions.stripeSubscriptionId, sub.id))
     .for("update");
@@ -155,6 +158,7 @@ export async function syncStripeSubscription(
       assertTransition(existing.status, status);
     }
     await tx.update(subscriptions).set({ ...fields, pastDueSince }).where(eq(subscriptions.id, existing.id));
+    await syncFreeze(tx, sub, existing);
     return;
   }
 
@@ -170,6 +174,20 @@ export async function syncStripeSubscription(
     .set({ stripeCustomerId: customerId(sub) })
     .where(and(eq(users.id, userId), isNull(users.stripeCustomerId)));
   await tx.insert(subscriptions).values({ userId, stripeSubscriptionId: sub.id, ...fields, pastDueSince });
+}
+
+/** Brings the freeze row in line with the freeze stored on the Stripe subscription. */
+async function syncFreeze(tx: Tx, sub: Stripe.Subscription, row: { id: string; userId: string }) {
+  const freeze = freezeFromMetadata(sub.metadata);
+  if (!freeze) return;
+  await tx
+    .insert(subscriptionFreezes)
+    .values({ ...freeze, status: "applied", subscriptionId: row.id, userId: row.userId })
+    .onConflictDoUpdate({
+      target: subscriptionFreezes.id,
+      set: { status: "applied", frozenUntil: freeze.frozenUntil },
+      setWhere: eq(subscriptionFreezes.subscriptionId, row.id),
+    });
 }
 
 /**

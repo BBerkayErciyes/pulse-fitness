@@ -12,7 +12,7 @@ import { evaluateAccess } from "@/lib/access/rules";
 import { ACCESS_REASON_LABELS } from "@/lib/subscriptions/labels";
 import { getMemberDashboard, getPlanInfo } from "@/lib/subscriptions/dashboard";
 import { getMissingConsents } from "@/lib/legal/consents";
-import { planAllowsSelfFreeze } from "@/lib/subscriptions/freeze";
+import { getRemainingFreezeDays, planAllowsSelfFreeze } from "@/lib/subscriptions/freeze";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { AccessQr } from "./access-qr";
@@ -89,6 +89,7 @@ async function MemberDashboard({ searchParams }: Pick<PageProps<"/dashboard">, "
   const now = requestTime();
   const access = evaluateAccess(subscription, now);
   const canEnter = access.allowed;
+  const freezeDaysLeft = subscription ? await getRemainingFreezeDays(userId, now) : 0;
 
   return (
     <>
@@ -144,7 +145,10 @@ async function MemberDashboard({ searchParams }: Pick<PageProps<"/dashboard">, "
             ) : (
               <div className="space-y-4">
                 <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
-                  {ACCESS_REASON_LABELS[access.reason]} QR kod oluşturmak için aktif bir üyeliğin olmalı.
+                  {ACCESS_REASON_LABELS[access.reason]}{" "}
+                  {access.reason === "subscription_frozen"
+                    ? "Dondurma bitince QR kodunla yeniden girebilirsin."
+                    : "QR kod oluşturmak için aktif bir üyeliğin olmalı."}
                 </p>
                 {/* No-subscription users get the CTA in the subscription card instead. */}
                 {subscription?.status === "canceled" && (
@@ -163,6 +167,7 @@ async function MemberDashboard({ searchParams }: Pick<PageProps<"/dashboard">, "
             plan={plan}
             now={now.getTime()}
             canSelfFreeze={plan !== null && planAllowsSelfFreeze(plan)}
+            freezeDaysLeft={freezeDaysLeft}
           />
         </div>
         <div className="md:col-span-3">

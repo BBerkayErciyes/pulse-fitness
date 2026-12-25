@@ -8,6 +8,10 @@ import type { Tx } from "@/db";
 export const lockSubscription = (tx: Tx, stripeSubscriptionId: string) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`subscription:${stripeSubscriptionId}`}, 0))`);
 
+/** Serializes freeze requests of one member, so the yearly quota holds. */
+export const lockFreezeQuota = (tx: Tx, userId: string) =>
+  tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`freeze:${userId}`}, 0))`);
+
 /** Serializes gate decisions for one member. */
 export const lockEntry = (tx: Tx, userId: string) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`entry:${userId}`}, 0))`);
