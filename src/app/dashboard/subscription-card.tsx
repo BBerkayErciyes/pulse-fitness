@@ -4,6 +4,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DashboardSubscription, PlanInfo } from "@/lib/subscriptions/dashboard";
+import { graceEndsAt } from "@/lib/access/rules";
 import { cn } from "@/lib/utils";
 import { FreezeButton, UnfreezeButton } from "./freeze-control";
 import { ManageBillingButton } from "./manage-billing-button";
@@ -53,8 +54,9 @@ export function SubscriptionCard({
     );
   }
 
-  const { status, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd, pauseResumesAt } = subscription;
+  const { status, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd, pastDueSince, pauseResumesAt } = subscription;
   const { percent, daysLeft } = periodProgress(currentPeriodStart, currentPeriodEnd, now);
+  const graceEnd = pastDueSince ? graceEndsAt(pastDueSince) : null;
   const isLive = status !== "canceled";
 
   return (
@@ -75,8 +77,10 @@ export function SubscriptionCard({
           <div className="flex gap-3 rounded-lg bg-warning/15 p-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
             <p>
-              Son ödemen alınamadı. Salona girişin şimdilik açık; kesinti olmaması için aşağıdaki
-              &ldquo;Üyeliği Yönet&rdquo; butonundan ödeme yöntemini güncelle.
+              Son ödemen alınamadı.{" "}
+              {graceEnd && graceEnd.getTime() > now
+                ? `Salona girişin ${formatDate(graceEnd)} tarihine kadar açık; kesinti olmaması için aşağıdaki “Üyeliği Yönet” butonundan ödeme yöntemini güncelle.`
+                : "Salona girişin kapandı. Yeniden açmak için aşağıdaki “Üyeliği Yönet” butonundan ödeme yöntemini güncelle."}
             </p>
           </div>
         )}

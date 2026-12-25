@@ -8,10 +8,11 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { evaluateAccess } from "@/lib/access/rules";
+import { ACCESS_REASON_LABELS } from "@/lib/subscriptions/labels";
 import { getMemberDashboard, getPlanInfo } from "@/lib/subscriptions/dashboard";
 import { getMissingConsents } from "@/lib/legal/consents";
 import { planAllowsSelfFreeze } from "@/lib/subscriptions/freeze";
-import { hasAccess } from "@/lib/subscriptions/state-machine";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { AccessQr } from "./access-qr";
@@ -85,8 +86,9 @@ async function MemberDashboard({ searchParams }: Pick<PageProps<"/dashboard">, "
   // outside /signup) accept them before using the panel.
   if (missingConsents.length > 0) redirect("/dashboard/consents");
   const plan = subscription ? await getPlanInfo(subscription.planId) : null;
-  const canEnter = subscription !== null && hasAccess(subscription.status);
   const now = requestTime();
+  const access = evaluateAccess(subscription, now);
+  const canEnter = access.allowed;
 
   return (
     <>
@@ -137,12 +139,12 @@ async function MemberDashboard({ searchParams }: Pick<PageProps<"/dashboard">, "
             <CardDescription>Tek kullanımlık, 30 saniyelik QR kod</CardDescription>
           </CardHeader>
           <CardContent>
-            {canEnter ? (
+            {access.allowed ? (
               <AccessQr />
             ) : (
               <div className="space-y-4">
                 <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
-                  QR kod oluşturmak için aktif bir üyeliğin olmalı.
+                  {ACCESS_REASON_LABELS[access.reason]} QR kod oluşturmak için aktif bir üyeliğin olmalı.
                 </p>
                 {/* No-subscription users get the CTA in the subscription card instead. */}
                 {subscription?.status === "canceled" && (

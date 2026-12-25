@@ -5,4 +5,5 @@ export * from "./webhook-events";
 export * from "./access-logs";
 export * from "./user-consents";
 export * from "./subscription-reminders";
+export * from "./rate-limits";
 export * from "./relations";

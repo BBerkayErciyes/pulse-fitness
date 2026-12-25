@@ -10,8 +10,11 @@ export const STATUS_LABELS: Record<SubscriptionStatus, string> = {
 // Reasons returned by /api/access/generate and /api/access/validate.
 export const ACCESS_REASON_LABELS: Record<string, string> = {
   no_subscription: "Aktif bir üyeliğin bulunmuyor.",
-  subscription_paused: "Üyeliğin dondurulmuş durumda.",
-  subscription_canceled: "Üyeliğin iptal edilmiş.",
+  subscription_paused: "Üyeliğin duraklatılmış durumda.",
+  subscription_expired: "Üyelik dönemin sona ermiş.",
+  payment_overdue: "Ödemen alınamadığı için girişin kapandı. Ödeme yöntemini güncelle.",
+  recent_entry: "Az önce giriş yaptığın için reddedildi.",
+  rate_limited: "Çok sık QR kod istedin. Bir dakika sonra tekrar dene.",
   user_not_found: "Üye kaydın bulunamadı.",
   token_expired: "QR kodun süresi dolmuştu.",
   token_already_used: "Bu QR kod daha önce kullanıldı.",
@@ -23,9 +26,10 @@ export const ACCESS_REASON_LABELS: Record<string, string> = {
 // Staff-facing wording for the same reasons (admin gate history).
 export const ADMIN_ACCESS_REASON_LABELS: Record<string, string> = {
   no_subscription: "Üyelik yok",
-  subscription_past_due: "Ödeme gecikmiş",
-  subscription_paused: "Üyelik dondurulmuş",
-  subscription_canceled: "Üyelik iptal",
+  subscription_paused: "Üyelik duraklatılmış",
+  subscription_expired: "Dönem sona ermiş",
+  payment_overdue: "Ödeme gecikmesi süreyi aştı",
+  recent_entry: "Kısa sürede ikinci giriş",
   user_not_found: "Üye bulunamadı",
   token_expired: "QR süresi dolmuş",
   token_already_used: "QR tekrar kullanıldı",

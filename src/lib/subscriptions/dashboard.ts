@@ -69,6 +69,7 @@ export async function getMemberDashboard(userId: string) {
       currentPeriodStart: subscriptions.currentPeriodStart,
       currentPeriodEnd: subscriptions.currentPeriodEnd,
       cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd,
+      pastDueSince: subscriptions.pastDueSince,
       pauseResumesAt: subscriptions.pauseResumesAt,
     })
     .from(subscriptions)

@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import type Stripe from "stripe";
-import type { Db } from "@/db";
+import type { Tx } from "@/db";
+import { lockSubscription } from "@/db/locks";
 import { subscriptions, users, type SubscriptionStatus } from "@/db/schema";
+import { getStripe, isMissingInStripe } from "@/lib/stripe";
 import { assertTransition } from "./state-machine";
-
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // Errors that retrying the webhook will never fix. The event is recorded as
 // `failed` and acknowledged so Stripe stops redelivering it.
@@ -74,8 +74,40 @@ async function resolveUserId(
 }
 
 /**
+ * True when the subscription will end with the current period. The flag is
+ * set by our own cancel action; a cancellation date can also arrive as a plain
+ * `cancel_at` timestamp (Dashboard, portal, subscription schedules).
+ */
+export function endsWithPeriod(sub: Stripe.Subscription, periodEnd: number): boolean {
+  return sub.cancel_at_period_end || (sub.cancel_at !== null && sub.cancel_at <= periodEnd);
+}
+
+/**
+ * Fetches a subscription from Stripe and syncs it. The lock is taken BEFORE
+ * the fetch: of two concurrent syncs, the later one also reads later, so an
+ * older snapshot can never overwrite a newer one.
+ */
+export async function refreshSubscription(
+  tx: Tx,
+  stripeSubscriptionId: string,
+  userIdHint: string | null = null,
+): Promise<Stripe.Subscription> {
+  await lockSubscription(tx, stripeSubscriptionId);
+  let sub: Stripe.Subscription;
+  try {
+    sub = await getStripe().subscriptions.retrieve(stripeSubscriptionId);
+  } catch (err) {
+    if (isMissingInStripe(err)) throw new PermanentSyncError(`Subscription ${stripeSubscriptionId} does not exist in Stripe`);
+    throw err;
+  }
+  await syncStripeSubscription(tx, sub, userIdHint);
+  return sub;
+}
+
+/**
  * Upserts our subscriptions row from the authoritative Stripe subscription,
- * enforcing the state machine on status changes.
+ * enforcing the state machine on status changes. The caller must hold
+ * lockSubscription() since before it obtained `sub`.
  */
 export async function syncStripeSubscription(
   tx: Tx,
@@ -96,7 +128,7 @@ export async function syncStripeSubscription(
     status,
     currentPeriodStart: new Date(item.current_period_start * 1000),
     currentPeriodEnd: new Date(item.current_period_end * 1000),
-    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    cancelAtPeriodEnd: endsWithPeriod(sub, item.current_period_end),
     pauseResumesAt:
       status === "paused" && sub.pause_collection?.resumes_at
         ? new Date(sub.pause_collection.resumes_at * 1000)
@@ -110,17 +142,19 @@ export async function syncStripeSubscription(
   };
 
   const [existing] = await tx
-    .select({ id: subscriptions.id, status: subscriptions.status })
+    .select({ id: subscriptions.id, status: subscriptions.status, pastDueSince: subscriptions.pastDueSince })
     .from(subscriptions)
     .where(eq(subscriptions.stripeSubscriptionId, sub.id))
     .for("update");
+  // Set once per failed-payment episode, so retries do not extend the grace period.
+  const pastDueSince = status === "past_due" ? (existing?.pastDueSince ?? new Date()) : null;
 
   if (existing) {
     // Same-status updates (renewals, plan changes) are not transitions.
     if (existing.status !== status) {
       assertTransition(existing.status, status);
     }
-    await tx.update(subscriptions).set(fields).where(eq(subscriptions.id, existing.id));
+    await tx.update(subscriptions).set({ ...fields, pastDueSince }).where(eq(subscriptions.id, existing.id));
     return;
   }
 
@@ -128,9 +162,41 @@ export async function syncStripeSubscription(
   if (status === "canceled") return;
 
   const userId = await resolveUserId(tx, sub, userIdHint);
+  await assertNoOtherLiveSubscription(tx, userId, sub.id);
+  // Checkout stores the customer up front; this covers subscriptions created
+  // in the Stripe Dashboard for a member without one.
   await tx
     .update(users)
     .set({ stripeCustomerId: customerId(sub) })
-    .where(eq(users.id, userId));
-  await tx.insert(subscriptions).values({ userId, stripeSubscriptionId: sub.id, ...fields });
+    .where(and(eq(users.id, userId), isNull(users.stripeCustomerId)));
+  await tx.insert(subscriptions).values({ userId, stripeSubscriptionId: sub.id, ...fields, pastDueSince });
+}
+
+/**
+ * A member has at most one live subscription (partial unique index). If our
+ * other row is merely stale it is refreshed first; if it really is live, the
+ * new one is a duplicate purchase. That is recorded as a failed event for an
+ * admin to refund: refunding money automatically is not this code's call.
+ */
+async function assertNoOtherLiveSubscription(tx: Tx, userId: string, stripeSubscriptionId: string) {
+  const liveOther = () =>
+    tx
+      .select({ stripeSubscriptionId: subscriptions.stripeSubscriptionId })
+      .from(subscriptions)
+      .where(
+        and(
+          eq(subscriptions.userId, userId),
+          ne(subscriptions.status, "canceled"),
+          ne(subscriptions.stripeSubscriptionId, stripeSubscriptionId),
+        ),
+      );
+
+  const [other] = await liveOther();
+  if (!other) return;
+  await refreshSubscription(tx, other.stripeSubscriptionId);
+  if ((await liveOther()).length > 0) {
+    throw new PermanentSyncError(
+      `Duplicate subscription ${stripeSubscriptionId}: user ${userId} already has ${other.stripeSubscriptionId}. Cancel and refund one of them in Stripe.`,
+    );
+  }
 }

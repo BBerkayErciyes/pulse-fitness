@@ -1,14 +1,10 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNextPath } from "@/lib/safe-next";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 // Link types this app sends: password recovery and signup confirmation.
 const ALLOWED_TYPES = new Set<EmailOtpType>(["recovery", "email", "signup"]);
-
-// Only same-origin paths, never "//evil.com" style protocol-relative URLs.
-function safeNext(value: string | null): string {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
-}
 
 /**
  * Landing point for Supabase email links. Supports both link styles:
@@ -20,7 +16,7 @@ function safeNext(value: string | null): string {
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
-  const next = safeNext(searchParams.get("next"));
+  const next = safeNextPath(searchParams.get("next"));
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   const code = searchParams.get("code");

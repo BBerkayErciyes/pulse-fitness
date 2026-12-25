@@ -9,6 +9,7 @@ import type { PlanKey } from "@/lib/billing/plans";
 
 const ERRORS: Record<string, string> = {
   already_subscribed: "Zaten aktif bir üyeliğin var.",
+  rate_limited: "Çok fazla deneme yaptın. Birkaç dakika sonra tekrar dene.",
   billing_not_configured: "Ödeme sistemi şu an kullanılamıyor.",
 };
 
